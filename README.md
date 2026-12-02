@@ -5,3 +5,4 @@
 ## Tài liệu
 
 - [Kế hoạch kiến trúc và phân công 5 thành viên](docs/PHAN_CONG_CONG_VIEC.md)
+Sơn - công việc thành viên 1
