@@ -70,7 +70,7 @@ Nội dung đầu vào bắt buộc tập trung vào:
 1. Bảng cân đối kế toán.
 2. Báo cáo kết quả hoạt động kinh doanh.
 3. Báo cáo lưu chuyển tiền tệ.
-4. Công văn giải trình biến động lợi nhuận và các thuyết minh trọng yếu liên quan.
+4. Công văn giải trình biến động lợi nhuận và các thuyết minh trọng yếu liên quan, nếu có.
 
 Nội dung đầu ra của bốn mục:
 
@@ -78,7 +78,7 @@ Nội dung đầu ra của bốn mục:
 |---|---|
 | Kết quả kinh doanh | Doanh thu thuần, lợi nhuận gộp/sau thuế, biên lợi nhuận và tăng/giảm YoY |
 | Tình hình tài chính & Dòng tiền | Tổng tài sản, nợ phải trả/nợ vay và lưu chuyển tiền thuần từ hoạt động kinh doanh |
-| Nguyên nhân biến động chính | Nguyên nhân được truy xuất từ giải trình hoặc thuyết minh, không tự suy diễn |
+| Nguyên nhân biến động chính | Dẫn giải trình hoặc thuyết minh; nếu nguồn không nêu nguyên nhân, ghi `chưa có giải trình trong tài liệu nguồn` |
 | Điểm lưu ý / Rủi ro | Các dấu hiệu như tồn kho/phải thu tăng mạnh, chi phí lãi vay tăng, dòng tiền kinh doanh âm hoặc bất thường có bằng chứng |
 
 ### 2.2 Ngoài phạm vi phiên bản đầu
@@ -89,7 +89,7 @@ Nội dung đầu ra của bốn mục:
 - Không tự động sửa số liệu không khớp bằng suy đoán.
 - Không huấn luyện một mô hình ngôn ngữ lớn từ đầu; chỉ BiLSTM-Attention được train from scratch.
 - Không đưa ngân hàng, bảo hiểm và tổ chức tài chính vào corpus chính vì mẫu biểu khác doanh nghiệp phi tài chính.
-- Không duy trì ViT5 như pipeline chính; chỉ dùng làm baseline nếu thời gian và tài nguyên còn đủ.
+- Không chạy thí nghiệm ViT5 trong đợt nộp 2 tuần.
 
 ### 2.3 Ràng buộc chất lượng
 
@@ -100,12 +100,12 @@ Nội dung đầu ra của bốn mục:
 | Định dạng đầu ra | 250-400 từ, đủ bốn mục cố định; nguyên nhân/rủi ro phải có evidence |
 | Tái lập | Chạy lại cùng commit, data version, seed cho metric sai khác không quá ngưỡng đã công bố |
 | Độ trễ | Ước lượng: xử lý một báo cáo dưới 120 giây trên GPU nhóm; chưa phải SLA production |
-| Quy mô | Ước lượng giai đoạn đồ án: 1.000-3.000 báo cáo, 2-10 GB text/OCR, checkpoint 1-10 GB |
+| Quy mô | Pilot 20 báo cáo để thử tiền xử lý; chốt 24 báo cáo có nhãn (16 train, 4 validation, 4 test), tính cả mẫu pilot đạt chuẩn |
 | Riêng tư | Chỉ dùng tài liệu công khai hoặc tài liệu nhóm có quyền sử dụng; không commit dữ liệu nhạy cảm |
 | Chi phí/tính toán | Dùng Google Colab Pro; VRAM và thời lượng phiên không ổn định nên bắt buộc mixed precision, gradient accumulation, checkpoint và resume |
 | Khả dụng | Batch/research workflow; job lỗi phải resume được từ checkpoint, không yêu cầu 24/7 |
 
-Các con số trên là **mục tiêu khởi tạo**, phải được cập nhật sau tuần khảo sát dữ liệu và phần cứng.
+Các con số trên là **mục tiêu khởi tạo**; rà lại sau pilot và smoke train cuối ngày 3.
 
 ### 2.4 Các quyết định đã chốt
 
@@ -114,9 +114,9 @@ Các con số trên là **mục tiêu khởi tạo**, phải được cập nh�
 | Tài nguyên | Google Colab Pro; thiết kế job chịu được ngắt phiên và thay đổi loại GPU |
 | Phạm vi doanh nghiệp | Corpus chính là doanh nghiệp phi tài chính thuộc VN30/VN100 trên HOSE; HNX là tập mở rộng tùy tiến độ vì VN30/VN100 là chỉ số của HOSE |
 | Loại báo cáo | Báo cáo quý và năm; metadata phải phân biệt hợp nhất/riêng lẻ và không so sánh chéo sai loại |
-| Nội dung nguồn | Ba báo cáo tài chính chính cùng giải trình biến động và thuyết minh trọng yếu |
+| Nội dung nguồn | Ba báo cáo tài chính chính, kèm giải trình biến động và thuyết minh trọng yếu nếu có |
 | Đầu ra | Executive Summary tiếng Việt 250-400 từ theo đúng bốn mục đã định nghĩa |
-| Mô hình sinh chính | Fine-tune BARTpho; ViT5 chỉ là baseline tùy chọn |
+| Mô hình sinh chính | Fine-tune BARTpho |
 | Gán nhãn | Training dùng một annotator + một reviewer; validation/test dùng hai người độc lập |
 | Xử lý bất đồng | TV4 là người phân xử dựa trên tài liệu gốc và annotation guideline |
 | Pháp lý dữ liệu | Không làm legal review chuyên sâu cho đồ án; vẫn ghi nguồn/điều khoản, không công khai raw PDF hoặc dataset khi chưa có quyền phân phối |
@@ -170,22 +170,30 @@ Quy tắc dữ liệu:
 1. Chia train/validation/test theo `company_id`, không chia ngẫu nhiên theo chunk hay trang.
 2. Không để các phiên bản cùng một báo cáo, báo cáo điều chỉnh hoặc bản mẹ/con gần trùng nằm ở nhiều split.
 3. Dùng MinHash hoặc checksum sau chuẩn hóa để phát hiện trùng lặp.
-4. Test set đóng băng trước khi tối ưu hyperparameter; người train model không sửa nhãn test tùy ý.
+4. Chốt danh sách doanh nghiệp và manifest train/validation/test trước lượt huấn luyện chính thức. Nhãn test có thể hoàn thiện sau khi chốt split và phải được đóng băng trước lần đánh giá cuối; chỉ dùng validation để chọn mô hình và tối ưu hyperparameter.
 5. Mỗi summary test phải được hai người kiểm tra độc lập; TV4 phân xử bất đồng.
 6. Giữ nguyên bản gốc bất biến; mọi bước làm sạch tạo phiên bản mới có lineage.
 7. Số tiền được lưu dạng decimal/string chuẩn hóa, không dùng `float`.
 8. Corpus chính chỉ giữ doanh nghiệp phi tài chính thuộc VN30/VN100 tại kỳ lấy mẫu; lưu snapshot danh sách chỉ số. Dữ liệu HNX nếu bổ sung phải mang nhãn `external_hnx` và không trộn vào test chính.
 9. Không so sánh YoY giữa báo cáo hợp nhất và báo cáo riêng lẻ hoặc giữa kỳ có độ dài khác nhau.
 
-Mục tiêu khả thi ban đầu: 1.000+ báo cáo không nhãn để khảo sát/tiền xử lý, 300-500 cặp có summary để train, 40-50 validation và 50-100 test. Trước tiên làm pilot 20 báo cáo. Nếu không đủ người gán nhãn, giảm số doanh nghiệp hoặc kỳ báo cáo thay vì sinh nhãn tự động rồi coi là ground truth.
+Đợt nộp 2 tuần dùng **24 báo cáo có nhãn: 16 train, 4 validation, 4 test**, chia theo doanh nghiệp. Pilot 20 báo cáo chỉ để thử bóc tách và chọn mẫu; không cần gán nhãn đầy đủ cả 20 báo cáo pilot. Mẫu pilot đạt chuẩn gán nhãn được tính vào 24 mẫu. Ưu tiên PDF có lớp văn bản để kịp bàn giao nhãn train đã review vào cuối ngày 5.
+
+Đây là thử nghiệm quy mô nhỏ. Báo cáo kết quả ghi số doanh nghiệp, số báo cáo, số claim được kiểm đúng trên tổng số claim và số bản tóm tắt bị từ chối. Tập test 4 báo cáo không đủ để kết luận hệ thống đạt `Number precision >= 98%` trên báo cáo mới.
 
 ### 3.3 Quy trình gán nhãn và xử lý bất đồng
 
-Mỗi mẫu gán nhãn phải có câu/đoạn quan trọng cho extractor, summary đủ bốn mục, các claim số đã chuẩn hóa và `evidence_ids` trỏ về trang/câu/bảng nguồn.
+Một mẫu gồm báo cáo tài chính quý hoặc năm của một doanh nghiệp (bảng cân đối kế toán, kết quả kinh doanh và lưu chuyển tiền tệ, kèm thuyết minh hoặc giải trình nếu có) và ba phần nhãn:
+
+1. Đánh dấu câu, đoạn hoặc ô bảng làm căn cứ cho phần tóm tắt.
+2. Viết bản tóm tắt mẫu đủ bốn mục theo §2.1.
+3. Chuẩn hóa từng nhận định có số liệu, lưu chỉ tiêu, giá trị, đơn vị, kỳ và `evidence_ids`. Nếu số là kết quả tính toán, lưu cả các ô nguồn và phép tính.
+
+Chỉ gán nhãn phần được dùng làm bằng chứng cho tóm tắt, không cần đánh dấu toàn bộ PDF. Ví dụ: trang 6 ghi doanh thu quý này **1.000 tỷ đồng** và cùng kỳ **800 tỷ đồng**. Câu tóm tắt “Doanh thu đạt 1.000 tỷ đồng, tăng 25% so với cùng kỳ” cần lưu cả hai ô nguồn và phép tính `(1000 − 800) / 800 = 25%`.
 
 **Training set:** một thành viên trong TV1-TV3 tạo nhãn, một thành viên khác review. Mẫu chỉ chuyển sang `reviewed` khi hai người thống nhất. Nếu không thống nhất, TV4 đọc nguồn và phân xử.
 
-**Validation/test set:** hai thành viên trong TV1-TV3 làm độc lập, không xem kết quả của nhau. TV4 xử lý mọi khác biệt và đóng băng nhãn sau khi chốt. Người huấn luyện model không tự sửa test set dựa trên output của model.
+**Validation/test set:** hai thành viên trong TV1-TV3 làm độc lập, không xem kết quả của nhau. TV4 xử lý mọi khác biệt, đóng băng nhãn và phụ trách lần đánh giá cuối trên test set. Người huấn luyện model không tự sửa test set dựa trên output của model.
 
 TV4 viết `ANNOTATION_GUIDELINE.md` trước pilot, bao gồm:
 
@@ -234,9 +242,9 @@ Chạy lại cùng khóa không ghi đè artifact tốt bằng artifact dở. Sc
 
 ## 5. Phân công 5 thành viên
 
-Thay `TV1`...`TV5` bằng tên thật trong buổi kickoff. Tỷ trọng tương đối là `21% / 21% / 21% / 21% / 16%`. TV5 ít feature hơn nhưng có quyền và trách nhiệm tích hợp cao hơn.
+Thay `TV1`...`TV5` bằng tên thật trong buổi kickoff. **Mỗi thành viên có tỷ trọng đóng góp 20%.** Trách nhiệm của TV5 tập trung vào tổng hợp và tích hợp các phần của nhóm, review code, merge code và quản lý release. Tỷ trọng này ghi nhận trách nhiệm của từng vai trò, không tính theo số lượng tính năng tự triển khai.
 
-### TV1 - Data Engineer, tiền xử lý và quản trị dataset (21%)
+### TV1 - Data Engineer, tiền xử lý và quản trị dataset (20%)
 
 **Sở hữu:** `src/data/`, `src/preprocess/`, `configs/data/`, data card và phiên bản dữ liệu.
 
@@ -247,16 +255,16 @@ Thay `TV1`...`TV5` bằng tên thật trong buổi kickoff. Tỷ trọng tương
 - Trích xuất text/OCR, tách trang/câu, nhận diện bảng và chuẩn hóa Unicode nhưng giữ nguyên raw artifact.
 - Xây schema `DocumentRecordV1`, kiểm tra trùng lặp và chia split theo công ty.
 - Tạo script thống kê độ dài, tỷ lệ OCR lỗi, loại báo cáo, ngành và năm.
-- Phối hợp TV4 thiết kế schema fact và bộ 100 mẫu kiểm tra thủ công.
-- Bàn giao ngay 20 báo cáo pilot và fixture chuẩn cuối Tuần 1; không chờ hoàn thiện toàn bộ corpus.
+- Phối hợp TV4 thiết kế schema fact và thu thập bằng chứng cho bộ 30 ca kiểm thử số.
+- Bàn giao 20 báo cáo pilot và fixture chuẩn chậm nhất cuối ngày 3; không chờ hoàn thiện toàn bộ corpus.
 
 **Đầu ra nghiệm thu:**
 
 - `DATA_SOURCES.md`, `DATA_CARD.md`, manifest có checksum và script tái tạo dataset.
-- Ít nhất 100 tài liệu pilot qua pipeline tiền xử lý; 95% record qua schema validation.
+- Chạy tiền xử lý trên 20 báo cáo pilot; ít nhất 95% qua schema validation.
 - Test cho số Việt Nam, trang mất text, file trùng, encoding và split leakage.
 
-### TV2 - ML Engineer, BiLSTM-Attention train from scratch (21%)
+### TV2 - ML Engineer, BiLSTM-Attention train from scratch (20%)
 
 **Sở hữu:** `src/models/extractor/`, `configs/extractor/`, metric trích xuất.
 
@@ -273,17 +281,16 @@ Thay `TV1`...`TV5` bằng tên thật trong buổi kickoff. Tỷ trọng tương
 **Đầu ra nghiệm thu:**
 
 - Training/evaluation CLI, checkpoint manifest và báo cáo so với baseline.
-- Unit test mask/shape/top-k/order; smoke train trên 20 mẫu; overfit được batch nhỏ.
+- Unit test mask/shape/top-k/order; smoke train trên một tập nhỏ từ mẫu pilot hoặc fixture; overfit được batch nhỏ.
 - Không nhận model nếu không vượt ít nhất một baseline đã chốt hoặc không giải thích được nguyên nhân.
 
-### TV3 - NLP Engineer, fine-tune BARTpho (21%)
+### TV3 - NLP Engineer, fine-tune BARTpho (20%)
 
 **Sở hữu:** `src/models/generator/`, `configs/generator/`, inference và metric sinh.
 
 **Công việc:**
 
 - Xây baseline pretrained và pipeline fine-tune BARTpho làm generator chính.
-- Chỉ chạy ViT5 như baseline tùy chọn nếu Colab Pro và tiến độ cho phép; không để baseline làm chậm BARTpho.
 - Thiết kế input có marker câu/trang/fact, giới hạn token và prompt/task prefix nhất quán.
 - Cấu hình decoding hạn chế lặp; lưu toàn bộ generation config.
 - Đánh giá ROUGE, BERTScore, độ dài, repetition và số claim bị verifier từ chối.
@@ -296,7 +303,7 @@ Thay `TV1`...`TV5` bằng tên thật trong buổi kickoff. Tỷ trọng tương
 - Test tokenizer, truncation, deterministic greedy decode và OOM-friendly smoke train.
 - Checkpoint có thể resume sau khi Colab ngắt phiên; cấu hình mặc định dùng mixed precision và gradient accumulation.
 
-### TV4 - Verification & Evaluation Engineer (21%)
+### TV4 - Verification & Evaluation Engineer (20%)
 
 **Sở hữu:** `src/verifier/`, `src/evaluation/`, annotation guideline và test set đóng băng.
 
@@ -311,18 +318,18 @@ Thay `TV1`...`TV5` bằng tên thật trong buổi kickoff. Tỷ trọng tương
 
 **Đầu ra nghiệm thu:**
 
-- Ít nhất 100 test case số có vàng cho dấu âm, %, đơn vị, kỳ, tăng/giảm và phép tính.
+- Ít nhất 30 ca kiểm thử số có đáp án chuẩn, bao phủ dấu âm, %, đơn vị, kỳ, tăng/giảm và phép tính.
 - Báo cáo number precision/recall, unsupported claim rate và confusion matrix theo loại lỗi.
 - Verifier không crash khi không có số, OCR lỗi hoặc bằng chứng mâu thuẫn.
 
-### TV5 - Maintainer, Integration & Release Owner (16%)
+### TV5 - Maintainer, Integration & Release Owner (20%)
 
 **Sở hữu:** kiến trúc repo, `src/pipeline/`, `schemas/`, CI, dependency lock, release và quyền merge `main`.
 
 **Công việc:**
 
 - Tạo cấu trúc package, contract/schema chung, config convention và CLI end-to-end tối thiểu.
-- Tạo fixture V1, mock producer/consumer và pipeline mock trong Tuần 1 để các module phát triển song song.
+- Tạo fixture V1, mock producer/consumer và pipeline mock chậm nhất cuối ngày 3 để các module phát triển song song.
 - Thiết lập lint, format, type check, unit/integration test và branch protection.
 - Review mọi PR về contract, test, độ phình dependency/artifact, bảo mật và khả năng tái lập.
 - Chỉ merge khi CI xanh và đủ approval; quản lý release tag, changelog và rollback.
@@ -342,7 +349,7 @@ TV5 không phải người sửa hộ mọi PR hoặc reviewer chuyên môn duy 
 
 ### 6.1 Cơ chế phát triển song song
 
-Schema V1 và 10-20 fixture JSON phải được chốt trong Tuần 1. Mọi module cung cấp cả implementation thật và fixture/mock output đúng contract, nhờ đó module sau không phải chờ module trước hoàn thành.
+Schema V1 và 5–10 fixture JSON dùng chung phải được chốt chậm nhất cuối ngày 3. Mọi module cung cấp cả implementation thật và fixture/mock output đúng contract, nhờ đó module sau không phải chờ module trước hoàn thành.
 
 | Thành viên | Đầu vào tạm thời được phép dùng | Fallback bắt buộc |
 |---|---|---|
@@ -412,7 +419,7 @@ Một PR chỉ được merge khi thỏa tất cả điều kiện sau:
 | Integration | Mỗi PR vào main | Golden document chạy qua toàn pipeline bằng tiny model | TV5 |
 | Regression | Hàng tuần và trước release | Fixed validation subset, so metric với baseline | TV4 |
 | Full experiment | Theo milestone | Full training có log/artifact, không chạy trong CI | Owner model |
-| Human evaluation | Trước báo cáo giữa kỳ/cuối kỳ | Blind review chất lượng và factuality | TV4 |
+| Human evaluation | Trước khi chốt bản nộp | Blind review chất lượng và factuality trên một số mẫu test | TV4 |
 
 Ngưỡng khởi tạo cho CI:
 
@@ -421,7 +428,7 @@ Ngưỡng khởi tạo cho CI:
 - Golden integration phải hoàn thành dưới 10 phút trên runner CPU hoặc tiny fixture.
 - Summary validator phải pass các ca biên 250/400 từ và reject 249/401 từ hoặc thiếu một trong bốn mục.
 - Number verifier phải đạt 100% trên bộ rule unit test và không giảm so với baseline trên golden set.
-- Sai khác metric do seed phải nằm trong khoảng nhóm công bố từ ít nhất ba lần chạy ở thí nghiệm quan trọng.
+- Dùng seed cố định và lưu cấu hình cho mỗi lần train. Kiểm tra khả năng chạy lại từ checkpoint trên golden sample; ghi rõ hạn chế nếu kết quả chỉ có một seed.
 
 ### 7.4 Nhịp làm việc
 
@@ -429,22 +436,20 @@ Ngưỡng khởi tạo cho CI:
 - Hai lần mỗi tuần: merge window do TV5 phụ trách; PR khẩn cấp vẫn phải đủ test/review.
 - Trong tuần: owner module review chuyên môn, không dồn toàn bộ review cho TV5.
 - Cuối mỗi tuần: chạy regression set, xem metric, kích thước artifact, thời gian chạy và issue tồn.
-- Mỗi hai tuần: xóa code/config không dùng, hợp nhất config trùng và cập nhật risk register.
 - Trước demo 48 giờ: đóng băng feature; chỉ nhận bug fix có test và phương án rollback.
 
 ## 8. Kế hoạch giao hàng theo giai đoạn
 
 | Giai đoạn | Mục tiêu | Điều kiện qua cổng |
 |---|---|---|
-| Tuần 1 - Contract/pilot | Chốt nguồn, schema V1, annotation guideline, fixture, golden sample và pipeline mock | 20 báo cáo pilot; 10-20 fixture; mock end-to-end chạy được dù chưa có model thật |
-| Tuần 2 - Baseline | Preprocess pilot, lead-k/TextRank, BARTpho baseline từ gold evidence, verifier trên draft cố định | Có báo cáo metric end-to-end đầu tiên và không module nào chờ module khác |
-| Tuần 3-4 - Model | Train BiLSTM-Attention; fine-tune BARTpho; mở rộng verifier và annotation | Mỗi module vượt/so được baseline; checkpoint resume được trên Colab |
-| Tuần 5 - Tích hợp thật | Thay dần mock bằng model thật, pipeline có evidence và retry/reject; data split đóng băng | Golden set chạy ổn định; không có contract mismatch |
-| Tuần 6 - Đánh giá | Full experiment, ablation, human evaluation, error analysis | Có kết quả 3 seed cho thí nghiệm chính và factuality report |
-| Tuần 7 - Ổn định | Sửa lỗi, tối ưu tài nguyên, tài liệu tái lập | Người mới chạy được sample từ README; release candidate |
-| Tuần 8 - Báo cáo/demo | Đóng gói model card, data card, báo cáo và demo | Release tag, checksum artifact, rollback package và kết quả cuối |
+| Tuần 1, ngày 1–3: Pilot và chuẩn bị | Chốt nguồn, schema V1, guideline và golden sample. TV2/TV3 dựng baseline và smoke train song song; TV4 kiểm thử bản nháp mẫu; TV5 dựng pipeline mock và CI | Có 20 báo cáo pilot, 5–10 fixture, mock chạy end-to-end và kết quả smoke train |
+| Tuần 1, ngày 4–5: Chốt split và chạy báo cáo thật | Chốt doanh nghiệp và manifest train/validation/test, bàn giao 16 nhãn train đã review. Nối preprocess, extractor baseline, BARTpho và verifier | Chạy end-to-end trên 3–5 báo cáo thật thuộc tập train; truy ít nhất một số về đúng trang hoặc ô bảng, khớp đơn vị và kỳ; từ chối đúng ít nhất một ca thiếu bằng chứng |
+| Tuần 1, ngày 6–7: Huấn luyện | Train BiLSTM-Attention và fine-tune BARTpho từ tập train; song song hoàn thiện nhãn validation/test và các ca kiểm thử verifier | Mỗi mô hình có ít nhất một lượt train với seed cố định và checkpoint tải lại được; dùng validation để chọn cấu hình |
+| Tuần 2, ngày 8–10: Tích hợp và đánh giá | Nối hai mô hình đã huấn luyện, hoàn thiện retry/reject. TV4 khóa nhãn test rồi chạy đánh giá cuối | Có kết quả so sánh extractor baseline với BiLSTM trên cùng generator, so sánh trước/sau verifier, tỷ lệ reject và lỗi điển hình |
+| Tuần 2, ngày 11–12: Chốt bản nộp | Chấm mù một số mẫu test, tổng hợp báo cáo, chạy regression và thử chạy lại từ README | CI xanh, có release candidate, model card, data card và bản demo; đóng băng tính năng trước demo 48 giờ |
+| Tuần 2, ngày 13–14: Nộp và demo | Chạy thử demo, hoàn thiện bản nộp, gắn release tag và kiểm tra artifact | Nộp báo cáo, mã nguồn và hướng dẫn tái lập; demo chạy trên mẫu đã kiểm tra |
 
-Nếu thời gian ngắn hơn, bỏ baseline ViT5 và giảm số experiment phụ; vẫn giữ BARTpho, data audit, verifier, test split và integration test.
+Ưu tiên một lượt huấn luyện tái lập cho mỗi mô hình và hai so sánh chính ở trên. Nếu thiếu dữ liệu hoặc GPU, thu hẹp phạm vi báo cáo trước khi khóa split hoặc giảm token budget và số epoch; giữ BiLSTM-Attention, BARTpho, verifier, test độc lập và ca chạy end-to-end. ViT5, mở rộng OCR và các lượt chạy nhiều seed để sau đợt nộp.
 
 ## 9. Vận hành, lỗi và rollback
 
@@ -472,7 +477,7 @@ Mỗi checkpoint/release có checksum. Raw data là bất biến, processed data
 |---|---|
 | Chỉ fine-tune BARTpho trực tiếp trên toàn báo cáo | Vượt context, khó truy vết, dễ mất bảng và số; không đáp ứng đề bài hai giai đoạn |
 | Chỉ dùng extractive summary | Giữ factuality tốt hơn nhưng khó đọc và không đáp ứng phần sinh tóm tắt |
-| Train cả ViT5 và BARTpho đầy đủ đến cuối | Gấp đôi compute/bảo trì trên Colab; BARTpho đã được chốt là model chính, ViT5 chỉ là baseline tùy chọn |
+| Train cả ViT5 và BARTpho đầy đủ đến cuối | Tăng compute và bảo trì trên Colab; ưu tiên BARTpho cho đợt nộp 2 tuần |
 | Microservice cho từng model | Tăng CI/CD, network failure và vận hành mà đồ án batch chưa cần |
 | Dùng LLM tự sinh toàn bộ gold summary | Nhanh nhưng tạo circular evaluation và hallucination; chỉ được dùng làm gợi ý, không là gold nếu chưa có người kiểm tra |
 | Sửa số sai bằng cách tìm số gần nhất | Có thể tạo claim đúng số nhưng sai nghĩa/kỳ; verifier phải reject hoặc yêu cầu bằng chứng đầy đủ |
@@ -494,7 +499,7 @@ Mỗi checkpoint/release có checksum. Raw data là bất biến, processed data
 
 | Rủi ro | Mức độ | Hướng giảm thiểu | Trigger đổi kế hoạch |
 |---|---|---|---|
-| Không có đủ summary gold | Cao | Training dùng annotator + reviewer; validation/test gán độc lập; giảm domain | Dưới 300 mẫu sạch: ưu tiên chất lượng và báo cáo giới hạn few-shot |
+| Không có đủ summary gold | Cao | Training dùng annotator + reviewer; validation/test gán độc lập; ưu tiên PDF có lớp văn bản | Cuối ngày 3: nếu có nguy cơ không kịp 16 nhãn train cuối ngày 5, ưu tiên báo cáo dễ truy vết trước khi khóa split và giữ review độc lập cho validation/test |
 | Quyền phân phối dữ liệu không rõ | Trung bình | Lưu provenance, chỉ commit manifest/script, không public raw PDF | Có yêu cầu gỡ nguồn: loại artifact công khai và giữ script theo điều khoản |
 | OCR bảng làm sai số | Cao | Giữ ảnh/trang, table detector, test số thủ công | Number recall quá thấp: giới hạn báo cáo có text layer |
 | GPU không đủ | Trung bình | Model base/small, mixed precision, gradient accumulation | OOM kéo dài: giảm input budget, bỏ model so sánh |
