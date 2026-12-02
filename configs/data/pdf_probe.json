@@ -1,0 +1,9 @@
+{
+  "root": "data/tv1-pdf-probe",
+  "sources_file": "configs/data/sources.json",
+  "items_file": "configs/data/pdf_probe_items.json",
+  "preprocessing": {"ocr_enabled": true, "ocr_languages": "vie+eng", "ocr_dpi": 200, "ocr_timeout": 60, "max_pages": 100, "min_text_chars": 30},
+  "download": {"interval": 1.5, "timeout": 60, "retries": 2, "max_bytes": 25000000, "max_wait": 120},
+  "deduplication": {"threshold": 0.85, "width": 5},
+  "annotation": {"sample_size": 100, "seed": 42}
+}

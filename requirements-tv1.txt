@@ -1,0 +1,7 @@
+# TV1 only. Runtime: pdfplumber (MIT) + PDFium renderer (Apache-2.0/BSD).
+pdfplumber>=0.11,<0.12
+# Local verification tools; no deep learning dependencies.
+pytest>=8,<10
+pytest-cov>=6,<8
+ruff>=0.11,<1
+mypy>=1.15,<2

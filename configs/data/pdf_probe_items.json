@@ -1,0 +1,28 @@
+[
+  {
+    "source_id": "hoaphat_pdf_probe",
+    "source_url": "https://file.hoaphat.com.vn/hoaphat-com-vn/2026/03/20260327-hpg-bctc-hop-nhat-nam-2025-sau-kiem-toan.pdf",
+    "format": "pdf",
+    "company_id": "HPG",
+    "report_type": "annual_consolidated",
+    "period_end": "2025-12-31",
+    "period_end_evidence": "Official IR link label: BCTC hợp nhất năm 2025 sau kiểm toán; confirm period in PDF before training",
+    "exchange": null,
+    "index_group": null,
+    "sector_type": null,
+    "number_locale": null
+  },
+  {
+    "source_id": "hoaphat_pdf_probe",
+    "source_url": "https://file.hoaphat.com.vn/hoaphat-com-vn/2026/11/bao-cao-tai-chinh-hop-nhat-quy-iii-2026.pdf",
+    "format": "pdf",
+    "company_id": "HPG",
+    "report_type": "quarterly_consolidated",
+    "period_end": "2026-09-30",
+    "period_end_evidence": "Official IR link label: Báo cáo tài chính hợp nhất Quý III/2026; confirm period in PDF before training",
+    "exchange": null,
+    "index_group": null,
+    "sector_type": null,
+    "number_locale": null
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "root": "data/tv1-local",
+  "sources_file": "configs/data/sources.json",
+  "items_file": "data/tv1-local/metadata/pilot_items.json",
+  "preprocessing": {
+    "ocr_enabled": true,
+    "ocr_languages": "vie+eng",
+    "ocr_dpi": 200,
+    "ocr_timeout": 60,
+    "max_pages": 300,
+    "min_text_chars": 30,
+    "max_bad_ratio": 0.02
+  },
+  "download": {"interval": 1.0, "timeout": 40, "retries": 3, "max_bytes": 50000000, "max_wait": 120},
+  "deduplication": {"threshold": 0.85, "width": 5},
+  "split": {"ratios": [0.8, 0.1, 0.1], "seed": 42},
+  "annotation": {"sample_size": 100, "seed": 42}
+}

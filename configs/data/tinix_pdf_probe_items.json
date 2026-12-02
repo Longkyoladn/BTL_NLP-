@@ -1,0 +1,14 @@
+[
+  {
+    "source_id": "tinix_pdf_probe",
+    "source_url": "https://huggingface.co/datasets/tinixai/ocr_annual_financials/resolve/efd2d198d0e0c9f467bbc7a4682cc27aeb4d290f/pdf_files/HPG/2024/HPG_Baocaotaichinh_2024_Kiemtoan_Congtyme.pdf",
+    "format": "pdf",
+    "company_id": "HPG",
+    "report_type": "annual_separate",
+    "period_end": null,
+    "exchange": null,
+    "index_group": null,
+    "sector_type": null,
+    "number_locale": null
+  }
+]
