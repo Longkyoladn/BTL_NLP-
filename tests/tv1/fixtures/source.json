@@ -1,0 +1,10 @@
+{
+  "source_id": "synthetic_fixture",
+  "url": "https://example.invalid/synthetic-fixture",
+  "license": "Synthetic fixture authored for this test suite; no third-party report content",
+  "terms_url": "https://example.invalid/synthetic-fixture",
+  "accessed_at": "2026-12-01",
+  "allowed_hosts": ["example.invalid"],
+  "use_status": "approved",
+  "approval_reference": "Synthetic test fixture; never count as real pilot"
+}

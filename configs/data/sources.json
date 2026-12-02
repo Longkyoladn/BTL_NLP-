@@ -1,0 +1,61 @@
+[
+  {
+    "source_id": "vifinqa_text_local",
+    "url": "https://huggingface.co/datasets/HuuDong03uet/ViFinQA",
+    "revision": "706b744564a3ee50100f22180625e17cf3a25bad",
+    "license": "CC-BY-NC-4.0 (financial-statement text inherited from TiniX only)",
+    "terms_url": "https://huggingface.co/datasets/tinixai/ocr_annual_financials/blob/efd2d198d0e0c9f467bbc7a4682cc27aeb4d290f/README.md",
+    "accessed_at": "2026-12-01",
+    "allowed_hosts": ["huggingface.co"],
+    "allowed_formats": ["text"],
+    "allowed_url_path_prefix": "/datasets/HuuDong03uet/ViFinQA/resolve/706b744564a3ee50100f22180625e17cf3a25bad/financial_statements/",
+    "use_status": "approved",
+    "approval_scope": "Local noncommercial academic preprocessing only, maximum 100 report texts. No question/answer annotations, no publication/upload. Not team approval of main corpus.",
+    "approval_reference": "Explicit user approval in this session, 2026-12-01; verified ViFinQA and TiniX cards at pinned revisions",
+    "max_documents": 100,
+    "attribution": "ViFinQA contributors (DSKT-NOWJ); TiniX AI, TiniX Vietnam OCR Annual Financial Statements (2015–2025), 2026, https://huggingface.co/datasets/tinixai/ocr_annual_financials; CC BY-NC 4.0 https://creativecommons.org/licenses/by-nc/4.0/",
+    "redistribution": "disabled_for_this_task"
+  },
+  {
+    "source_id": "vifintab",
+    "url": "https://huggingface.co/datasets/ngnquan/ViFinTab",
+    "revision": "c75d3cf7ad7f164edbedeb1af563d9fdf88a0cde",
+    "license": "GPL-3.0",
+    "use_status": "pending",
+    "approval_reference": null
+  },
+  {
+    "source_id": "hoaphat_pdf_probe",
+    "url": "https://www.hoaphat.com.vn/quan-he-co-dong/bao-cao-tai-chinh",
+    "revision": null,
+    "license": null,
+    "terms_url": "https://www.hoaphat.com.vn/trang/dieu-khoan-su-dung.html",
+    "accessed_at": "2026-12-01",
+    "allowed_hosts": ["file.hoaphat.com.vn"],
+    "allowed_formats": ["pdf"],
+    "use_status": "approved",
+    "approval_reference": "TV1 task and user follow-up authorize lawful PDF probes; official terms allow personal noncommercial download/extraction with copyright attribution (accessed 2026-12-01)",
+    "approval_scope": "Two local PDF extraction probes only; no redistribution, no main-corpus membership assertion",
+    "max_documents": 2,
+    "attribution": "©2014 Copyright by HÒA PHÁT Corp.",
+    "redistribution": "disabled_for_this_task"
+  },
+  {
+    "source_id": "tinix_pdf_probe",
+    "url": "https://huggingface.co/datasets/tinixai/ocr_annual_financials",
+    "revision": "efd2d198d0e0c9f467bbc7a4682cc27aeb4d290f",
+    "license": "CC-BY-NC-4.0",
+    "terms_url": "https://huggingface.co/datasets/tinixai/ocr_annual_financials/blob/efd2d198d0e0c9f467bbc7a4682cc27aeb4d290f/README.md",
+    "accessed_at": "2026-12-01",
+    "allowed_hosts": ["huggingface.co"],
+    "allowed_redirect_hosts": ["us.aws.cdn.hf.co"],
+    "allowed_url_path_prefix": "/datasets/tinixai/ocr_annual_financials/resolve/efd2d198d0e0c9f467bbc7a4682cc27aeb4d290f/pdf_files/HPG/2024/",
+    "allowed_formats": ["pdf"],
+    "use_status": "approved",
+    "approval_reference": "TV1 task and follow-up request to find lawful PDF test sources; TiniX explicit CC BY-NC license verified at pinned revision 2026-12-01",
+    "approval_scope": "One local PDF extraction probe, not part of 100 ViFinQA text pilot; no redistribution",
+    "max_documents": 1,
+    "attribution": "TiniX AI, TiniX Vietnam OCR Annual Financial Statements (2015–2025), 2026, https://huggingface.co/datasets/tinixai/ocr_annual_financials; CC BY-NC 4.0",
+    "redistribution": "disabled_for_this_task"
+  }
+]
