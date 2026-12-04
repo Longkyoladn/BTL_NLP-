@@ -1,0 +1,7 @@
+{
+  "method": "lead-k",
+  "top_k": 5,
+  "token_budget": 120,
+  "min_salience": 0.0,
+  "textrank_neighbors": 8
+}
