@@ -1,6 +1,6 @@
 """Windowed sentence extraction data with explicit label and padding masks."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -132,6 +132,9 @@ class ExtractorDataset(Dataset[SentenceWindow]):
     def __len__(self) -> int:
         return len(self._windows)
 
+    def __iter__(self) -> Iterator[SentenceWindow]:
+        return iter(self._windows)
+
     def __getitem__(self, index: int) -> SentenceWindow:
         return self._windows[index]
 
@@ -165,3 +168,20 @@ def collate_windows(windows: Sequence[SentenceWindow]) -> SentenceBatch:
     return SentenceBatch(
         token_ids, token_mask, token_mask.any(dim=-1), labels, label_mask, list(windows)
     )
+
+
+def owning_windows(windows: Iterable[SentenceWindow]) -> dict[tuple[str, str], int]:
+    """Pick a window start for each valid sentence, independently of labels."""
+    ranks: dict[tuple[str, str], tuple[int, int]] = {}
+    for window in windows:
+        valid = [
+            sentence["sentence_id"]
+            for sentence, ids in zip(window.sentences, window.token_ids, strict=True)
+            if ids
+        ]
+        for index, sentence_id in enumerate(valid):
+            key = (window.document_id, sentence_id)
+            rank = (min(index, len(valid) - 1 - index), -window.start)
+            if key not in ranks or rank > ranks[key]:
+                ranks[key] = rank
+    return {key: -rank[1] for key, rank in ranks.items()}

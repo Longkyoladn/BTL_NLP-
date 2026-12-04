@@ -1,4 +1,4 @@
-"""Terminal entry point for the baseline extractor."""
+"""Terminal entry point for baseline extraction and training."""
 
 import argparse
 import json
@@ -19,7 +19,30 @@ def main() -> int:
     baseline.add_argument("--method", choices=("lead-k", "textrank"))
     baseline.add_argument("--top-k", type=int)
     baseline.add_argument("--token-budget", type=int)
+    train = commands.add_parser("train", help="Train the BiLSTM-Attention extractor")
+    source = train.add_mutually_exclusive_group(required=True)
+    source.add_argument("--synthetic", action="store_true", help="Use labeled synthetic smoke data")
+    source.add_argument("--manifest", type=Path, help="Temporary TV2 reviewed data manifest")
+    train.add_argument("--config", type=Path, required=True)
+    train.add_argument("--output", type=Path, required=True)
+    train.add_argument("--epochs", type=int, help="Override the total epoch count")
+    train.add_argument(
+        "--resume",
+        nargs="?",
+        const="last",
+        choices=("last", "best"),
+        help="Resume from last.ckpt, or explicitly choose best.ckpt",
+    )
     args = parser.parse_args()
+
+    if args.command == "train":
+        try:
+            from .train import train_command
+
+            train_command(args.config, args.manifest, args.output, args.epochs, args.resume)
+        except (OSError, ValueError, KeyError, TypeError, FloatingPointError, ImportError) as error:
+            parser.error(str(error))
+        return 0
 
     try:
         config = json.loads(args.config.read_text(encoding="utf-8"))

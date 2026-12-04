@@ -117,3 +117,86 @@ train chỉ để xây vocab trong ví dụ này. Fixture không có nhãn đã 
 Vocab ví dụ có 45 token kể cả PAD/UNK. Model có **121.985 tham số**
 (`116.225 + 128 × vocab_size`). Các vị trí padding trả logits và
 attention bằng 0. Cửa sổ toàn câu rỗng cũng cho kết quả 0 hữu hạn.
+
+## Giai đoạn 3 — Training loop và checkpoint
+
+Chạy từ thư mục gốc sau khi cài PyTorch theo hướng dẫn Giai đoạn 2.
+Baseline CLI vẫn dùng thư viện chuẩn Python. Smoke train sinh record và
+nhãn synthetic trong bộ nhớ, độc lập với fixture TV1 chưa gán nhãn.
+
+```bash
+# Train 2 epoch, tổng 12 batch train trên CPU
+run_dir=$(mktemp -d /tmp/tv2-smoke.XXXXXX)
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -B -m src.models.extractor train \
+  --synthetic --config configs/extractor/smoke_cpu.json --output "$run_dir"
+
+# Tiếp tục từ cuối epoch 2 và chạy tới hết epoch 3
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -B -m src.models.extractor train \
+  --synthetic --config configs/extractor/smoke_cpu.json --output "$run_dir" \
+  --resume --epochs 3
+```
+
+### Cách tính loss
+
+- Tính cửa sổ phụ trách trước khi shuffle. Bỏ câu rỗng khi đo khoảng cách
+  tới hai mép. Ưu tiên cửa sổ có khoảng cách tối thiểu lớn nhất, hòa thì
+  lấy `start` nhỏ hơn. `owning_windows` dùng được cả khi không có nhãn,
+  để bước inference sau này hợp nhất điểm theo cùng quy tắc.
+- Loss dùng `BCEWithLogitsLoss` trên câu có token, có nhãn hợp lệ và
+  thuộc cửa sổ phụ trách. Adam nhận gradient trung bình theo **số câu
+  có nhãn** trong nhóm accumulation. Batch thiếu nhãn bỏ qua. Cả split
+  train thiếu nhãn dừng với lỗi. Nếu train có đúng một lớp, dùng
+  `pos_weight=1`. Khi có cả hai lớp, dùng số nhãn âm chia cho số nhãn
+  dương, đếm mỗi ID đúng một lần.
+- Dùng Adam, LR 0,001, batch size 4, 10 epoch, seed 42 và clip gradient
+  norm 1,0 theo mặc định. Cấu hình smoke dùng hai epoch và model nhỏ.
+  Validation chạy eval mode và dùng cùng trọng số BCE với train. Mỗi
+  epoch in JSON gồm loss, số batch, số bước, số câu tính loss và gradient
+  norm lớn nhất trước clipping.
+
+### Checkpoint và giới hạn
+
+`last.ckpt` lưu sau mỗi epoch đã hoàn tất. `best.ckpt` lưu khi validation
+BCE giảm, đây là tiêu chí tạm thời. Mỗi file có SHA-256 kiểm tra trước
+khi đọc. Dùng `load_checkpoint` để đọc định dạng TV2. File lưu model,
+Adam, epoch, global step, config, vocabulary, fingerprint dữ liệu và
+RNG Python/PyTorch, kèm CUDA RNG và scaler state khi dùng.
+
+Resume dùng một thư mục riêng cho mỗi lượt train, với một tiến trình
+ghi checkpoint. `--resume` đọc `last.ckpt`. Nếu file này hỏng hoặc mất, dùng
+`--resume best` để chủ động quay về `best.ckpt` đã qua kiểm tra.
+Cả hai cách bắt đầu từ epoch tiếp theo của checkpoint đã chọn. Có thể
+tăng tổng số epoch. Các option khác, vocab, dữ liệu, loại thiết bị và phiên bản
+PyTorch phải khớp. Đặt thư mục output ngoài repo hoặc trên kho lưu trữ
+bền vững được nhóm duyệt. Checkpoint được ghi ở cuối epoch nên khi bị
+ngắt giữa epoch sẽ chạy lại epoch đó.
+
+Trong eval mode, với classifier tuyến tính và một context dùng chung,
+phần đóng góp trực tiếp của context là cùng một độ dịch logit cho mọi
+câu trong một cửa sổ. BiLSTM vẫn tạo hidden state riêng cho từng câu.
+Cơ chế này có thể làm đổi điểm tuyệt đối hoặc điểm giữa các cửa sổ,
+còn thứ hạng nội bộ do hidden state quyết định.
+
+### Colab và dữ liệu chính thức
+
+`configs/extractor/train_colab.json` dùng CUDA FP16, scaler và
+accumulation 4. Có thể chọn `bf16` nếu GPU hỗ trợ, hoặc `off` cho
+FP32. Cần kiểm tra CUDA/AMP trên GPU Colab trước lượt chạy chính thức.
+Kết quả smoke và resume hiện được xác minh trên CPU.
+
+Adapter `--manifest` là định dạng tạm của TV2. Mỗi
+`documents[]` gồm `path` tới JSON TV1 và `split` là `train` hoặc
+`validation`. Mỗi `labels[]` gồm `document_id`, `sentence_id`, `value`
+(0/1) và `status: "reviewed"`. Đường dẫn tương đối tính từ file
+manifest. Adapter yêu cầu record đủ điều kiện corpus chính và ít nhất
+một câu có nhãn đã review và có token trong **mỗi tài liệu**. Các câu
+khác chưa gán nhãn vẫn giữ mask tắt. Adapter chặn record test, tài liệu
+synthetic, và trùng giữa train/validation theo công ty, công ty mẹ, ID
+liên quan, checksum, nhóm revision/leakage hoặc chuỗi câu trùng sau
+chuẩn hóa đơn giản. Kiểm tra gần trùng và cách ly test trên corpus
+chính thức vẫn cần manifest và báo cáo kiểm tra split từ nhóm dữ liệu.
+
+Khi TV1/TV4/TV5 bàn giao corpus, split và nhãn đã duyệt, chạy với
+`--manifest /đường/dẫn/manifest.json` thay cho `--synthetic`, cấu hình
+Colab và một thư mục output bền vững. Evaluation chính thức và quy tắc
+đánh giá cuối vẫn thuộc giai đoạn sau.
