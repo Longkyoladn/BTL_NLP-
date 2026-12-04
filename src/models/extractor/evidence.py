@@ -37,7 +37,14 @@ def build_evidence_bundle(
         "facts": facts,
         **{
             field: document[field]
-            for field in ("company_id", "report_type", "period_end", "source_url", "data_version")
+            for field in (
+                "company_id",
+                "report_type",
+                "period_end",
+                "source_url",
+                "data_version",
+                "provenance",
+            )
             if field in document
         },
     }

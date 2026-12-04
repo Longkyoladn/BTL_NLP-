@@ -3,6 +3,7 @@
 import hashlib
 import io
 import os
+import pickle
 import random
 import tempfile
 from pathlib import Path
@@ -40,8 +41,12 @@ def load_checkpoint(path: Path) -> dict[str, Any]:
         payload = file.read()
     if checksum != hashlib.sha256(payload).hexdigest().encode("ascii") + b"\n":
         raise ValueError(f"Checkpoint checksum mismatch: {path}")
-    state = torch.load(io.BytesIO(payload), map_location="cpu", weights_only=True)
-    if not isinstance(state, dict) or state.get("checkpoint_version") != CHECKPOINT_VERSION:
+    try:
+        state = torch.load(io.BytesIO(payload), map_location="cpu", weights_only=True)
+    except (pickle.UnpicklingError, EOFError, RuntimeError) as error:
+        raise ValueError(f"Invalid checkpoint payload: {path}") from error
+    version = state.get("checkpoint_version") if isinstance(state, dict) else None
+    if type(version) is not int or version != CHECKPOINT_VERSION:
         raise ValueError(f"Unsupported checkpoint version: {path}")
     return state
 
@@ -64,9 +69,16 @@ def resume_checkpoint(
     vocabulary: tuple[str, ...],
     fingerprint: str,
     device: torch.device,
-) -> tuple[int, int, float | None]:
+) -> tuple[int, int, float | None, float | None]:
     state = load_checkpoint(path)
     old_options = {key: value for key, value in state["config"].items() if key != "epochs"}
+    # Stage 3 checkpoints used only validation BCE.
+    for key, default in (
+        ("selection_metric", "validation_bce"),
+        ("selection_top_k", 5),
+        ("selection_token_budget", 120),
+    ):
+        old_options.setdefault(key, default)
     options = {key: value for key, value in config.items() if key != "epochs"}
     if (
         old_options != options
@@ -88,4 +100,9 @@ def resume_checkpoint(
     torch.random.set_rng_state(rng["torch"])
     if device.type == "cuda":
         torch.cuda.set_rng_state(rng["cuda"], device)
-    return state["epoch"], state["global_step"], state["best_validation_loss"]
+    return (
+        state["epoch"],
+        state["global_step"],
+        state["best_validation_loss"],
+        state.get("best_validation_recall"),
+    )

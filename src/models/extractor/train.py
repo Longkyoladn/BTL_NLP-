@@ -19,8 +19,10 @@ from .checkpoint import (
     save_checkpoint,
 )
 from .dataset import SentenceBatch, SentenceWindow, collate_windows, owning_windows
+from .infer import salience_scores, score_windows
 from .model import BiLSTMAttention
 from .records import JsonObject
+from .selection import select_sentences
 from .training_data import TrainingData, load_training_data
 
 
@@ -40,6 +42,9 @@ class TrainConfig:
     window_size: int = 128
     overlap: int = 32
     max_tokens: int = 128
+    selection_metric: str = "validation_bce"
+    selection_top_k: int = 5
+    selection_token_budget: int = 120
 
     def __post_init__(self) -> None:
         for name in (
@@ -54,6 +59,11 @@ class TrainConfig:
             value = getattr(self, name)
             if type(value) is not int or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
+        if self.selection_metric not in ("validation_bce", "recall_at_token_budget"):
+            raise ValueError("selection_metric must be validation_bce or recall_at_token_budget")
+        for value in (self.selection_token_budget, self.selection_top_k):
+            if type(value) is not int or value < 0:
+                raise ValueError("Selection budget and top_k must be non-negative integers")
         if type(self.seed) is not int or not 0 <= self.seed < 2**32:
             raise ValueError("seed must be a non-negative 32-bit integer")
         if type(self.overlap) is not int or not 0 <= self.overlap < self.window_size:
@@ -194,6 +204,40 @@ def run_epoch(
     )
 
 
+def validation_recall(
+    model: BiLSTMAttention,
+    windows: list[SentenceWindow],
+    owners: Owners,
+    device: torch.device,
+    config: TrainConfig,
+) -> float | None:
+    sentences: dict[str, list[JsonObject]] = {}
+    positives: dict[str, set[str]] = {}
+    for window in windows:
+        for sentence, label in zip(window.sentences, window.labels, strict=True):
+            identifier = sentence["sentence_id"]
+            doc = window.document_id
+            if owners.get((doc, identifier)) != window.start:
+                continue
+            sentences.setdefault(doc, []).append(sentence)
+            if label == 1:
+                positives.setdefault(doc, set()).add(identifier)
+    count = sum(map(len, positives.values()))
+    if not count:
+        return None
+    logits = score_windows(model, windows, device, config.batch_size)
+    hits = 0
+    for doc, expected in positives.items():
+        selected, _ = select_sentences(
+            sentences[doc],
+            salience_scores(logits[doc]),
+            top_k=config.selection_top_k,
+            token_budget=config.selection_token_budget,
+        )
+        hits += len(expected & {sentence["sentence_id"] for sentence in selected})
+    return hits / count
+
+
 def run_training(
     data: TrainingData, config: TrainConfig, output: Path, *, resume: ResumeSource | None = None
 ) -> Iterator[JsonObject]:
@@ -224,8 +268,9 @@ def run_training(
     last, best = output / "last.ckpt", output / "best.ckpt"
     completed = global_step = 0
     best_loss: float | None = None
+    best_recall: float | None = None
     if resume:
-        completed, global_step, best_loss = resume_checkpoint(
+        completed, global_step, best_loss, best_recall = resume_checkpoint(
             last if resume == "last" else best,
             model,
             optimizer,
@@ -259,13 +304,20 @@ def run_training(
             model, validation_loader, val_owners, criterion, device, config, scaler
         )
         global_step += train.steps
+        recall = None
         improved = validation.loss is not None and (
             best_loss is None or validation.loss < best_loss
         )
+        if config.selection_metric == "recall_at_token_budget":
+            recall = validation_recall(model, list(data.validation), val_owners, device, config)
+            improved = recall is not None and (
+                best_recall is None or recall > best_recall or (recall == best_recall and improved)
+            )
         if improved:
-            best_loss = validation.loss
+            best_loss, best_recall = validation.loss, recall
         state = {
             "checkpoint_version": CHECKPOINT_VERSION,
+            "architecture": "bilstm_attention_v1",
             "model": model.state_dict(),
             "optimizer": optimizer.state_dict(),
             "rng": rng_state(device),
@@ -274,6 +326,7 @@ def run_training(
             "global_step": global_step,
             "config": options,
             "best_validation_loss": best_loss,
+            "best_validation_recall": best_recall,
             "vocabulary": list(data.vocabulary.tokens),
             "data_fingerprint": data.fingerprint,
             "device_type": device.type,
@@ -287,7 +340,10 @@ def run_training(
             "global_step": global_step,
             "train_loss": train.loss,
             "validation_loss": validation.loss,
+            "validation_recall_at_token_budget": recall,
+            "selection_metric": config.selection_metric,
             "best_validation_loss": best_loss,
+            "best_validation_recall": best_recall,
             "train_batches": train.batches,
             "validation_batches": validation.batches,
             "skipped_train_batches": train.skipped_batches,

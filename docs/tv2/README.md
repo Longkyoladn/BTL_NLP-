@@ -200,3 +200,143 @@ Khi TV1/TV4/TV5 bàn giao corpus, split và nhãn đã duyệt, chạy với
 `--manifest /đường/dẫn/manifest.json` thay cho `--synthetic`, cấu hình
 Colab và một thư mục output bền vững. Evaluation chính thức và quy tắc
 đánh giá cuối vẫn thuộc giai đoạn sau.
+
+## Giai đoạn 4 — Inference và evaluation
+
+Chạy từ gốc repo với PyTorch đã cài. Ví dụ `run_dir` ở Giai đoạn 3
+chứa checkpoint smoke.
+
+```bash
+python -B -m src.models.extractor infer \
+  tests/extractor/fixtures/document_record_v1.json \
+  --checkpoint "$run_dir/best.ckpt" --device cpu --top-k 2 --token-budget 9
+
+python -B -m src.models.extractor evaluate --synthetic \
+  --checkpoint "$run_dir/best.ckpt" --device cpu --top-k 2 --token-budget 9 \
+  --output "$run_dir/metrics.json" --csv "$run_dir/metrics.csv"
+```
+
+`infer` nạp checksum, phiên bản, vocabulary, cấu hình cửa sổ và trọng số
+từ checkpoint. CPU đọc được checkpoint huấn luyện trên CUDA vì inference
+chỉ cần trọng số và vocabulary. Dùng `--device cuda` khi có GPU.
+Checkpoint lỗi dừng rõ ràng. Model chạy eval/inference mode, dùng
+`owning_windows` và sigmoid trên một logit/câu. Bundle giữ văn bản, ID,
+trang, thứ tự và provenance sẵn có. Kết quả không có câu hợp lệ trả
+`NO_EVIDENCE` cùng mã thoát 3 như baseline.
+
+`evaluate` chạy Lead-k, TF-IDF/TextRank và BiLSTM trên cùng tài liệu
+validation, cùng câu không rỗng, top-k và ngân sách. Bộ đếm tạm là số cụm
+phân cách bằng khoảng trắng. Không đặt ngưỡng salience cho phép so sánh này.
+TextRank có thể dùng fallback Lead-k nếu không có cạnh và báo phương pháp
+thực tế ở từng tài liệu. Thời gian báo cáo gồm chấm điểm, chọn câu và tạo
+bundle, bỏ qua khởi tạo/checkpoint load.
+
+- TP là câu dương đã review và được chọn. FP là câu âm đã review và được
+  chọn. FN là câu dương đã review bị bỏ sót. Câu được chọn nhưng chưa có
+  nhãn được đếm và liệt kê riêng. Precision chỉ phản ánh tập câu được
+  chọn có nhãn đã biết. Nhãn trên câu rỗng được báo là ngoài phạm vi.
+- Báo cáo ghi `selected_reviewed` và `selected_reviewed_rate` theo
+  tài liệu và theo phương pháp. Tỷ lệ bằng số câu chọn có nhãn chia cho
+  tổng số câu chọn (`null` nếu chưa chọn câu nào). Precision là metric
+  **có điều kiện trên phần đã có nhãn**, đặc biệt khi tỷ lệ này dưới 1.
+- Micro cộng TP/FP/FN trên các tài liệu rồi tính metric. Macro lấy trung
+  bình các tài liệu có metric xác định, kèm số tài liệu tham gia. Recall
+  trong báo cáo cũng là Recall@token-budget vì selection đã áp ngân sách
+  và top-k. Với mẫu số bằng 0, JSON trả `null`.
+- Fact coverage chỉ dùng mục `gold_facts[]` trong manifest đánh giá,
+  có `document_id`, `fact_id`, `evidence_ids`, `status: "reviewed"`
+  và `evidence_status: "reviewed"`. Một fact được bao phủ khi mọi
+  ID bằng chứng đã duyệt có trong các câu được chọn. Ô bảng chưa thể
+  được chọn độc lập và việc cùng trang không tạo liên kết câu–ô.
+  Candidate TV1 và fact chưa duyệt nằm ngoài mẫu số. Không có gold
+  phù hợp thì coverage là `null`.
+- Evaluation chính thức nhận `--manifest` theo adapter TV2, chỉ đọc
+  tài liệu validation. Dòng train bị bỏ qua, dòng test bị từ chối.
+  Trạng thái chưa review bị loại khỏi metric. JSON có tổng hợp và từng
+  tài liệu. CSV có một dòng cho mỗi cặp phương pháp–tài liệu.
+
+### Chọn checkpoint và chuẩn bị Colab
+
+Cấu hình mặc định vẫn chọn theo validation BCE. Để chọn theo Recall,
+thêm vào bản cấu hình train dùng cho lượt chạy mới:
+
+```json
+{
+  "selection_metric": "recall_at_token_budget",
+  "selection_top_k": 5,
+  "selection_token_budget": 120
+}
+```
+
+Tiêu chí là micro Recall@token-budget trên validation. Khi hòa, chọn
+validation BCE thấp hơn, sau đó giữ epoch sớm hơn nếu vẫn hòa. Nếu
+validation thiếu câu dương hợp lệ, Recall không xác định và chế độ này
+chỉ lưu `last.ckpt`. Dùng cùng top-k và budget trong lệnh evaluate để
+tái lập metric. Mọi lựa chọn checkpoint, hyperparameter và ngưỡng cần
+dùng validation. Cấu hình lựa chọn là một phần kiểm tra khi resume.
+
+Khi có bàn giao đã duyệt, sao chép `train_colab.json` ra kho dùng chung,
+chốt các giá trị lựa chọn ở trên và dùng `train --manifest` theo hướng
+dẫn Giai đoạn 3. Chạy tiếp `evaluate --manifest --checkpoint <best.ckpt>`
+với top-k/budget tương ứng. PyTorch 2.9.1+cpu đã được kiểm tra trên Codex
+Cloud. CUDA inference và AMP train cần smoke riêng trên GPU Colab.
+
+| Phụ thuộc | Cần chốt |
+|---|---|
+| TV1 | Corpus đủ điều kiện, manifest split theo công ty, ID/trang/provenance ổn định và báo cáo chống leakage. |
+| TV3 | Tokenizer BARTpho, cách chiếm chỗ của prefix/marker/facts, ngân sách đã render và khả năng đọc bundle. |
+| TV4 | Nhãn câu đã review, quy tắc cho câu chưa gán nhãn, fact gold cùng liên kết câu/ô đã duyệt và test đóng băng. |
+| TV5 | Duyệt adapter và schema bundle, quy ước split/checkpoint, kho artifact và test tích hợp. |
+
+## Cấu trúc module và bàn giao TV2
+
+| Module | Trách nhiệm |
+|---|---|
+| `records.py`, `tokenizer.py`, `dataset.py` | Kiểm record, vocab học trên train, cửa sổ chồng lấn, mask và quy tắc cửa sổ phụ trách. |
+| `baselines.py`, `selection.py`, `evidence.py` | Lead-k/TextRank, chọn theo top-k/ngân sách và xuất bundle kèm provenance. |
+| `model.py`, `train.py`, `training_data.py`, `checkpoint.py` | BiLSTM-Attention, masked BCE, adapter dữ liệu TV2 và checkpoint có checksum. |
+| `infer.py`, `evaluate.py`, `__main__.py` | Chấm một logit mỗi câu, so sánh validation và cung cấp các lệnh CLI. |
+| `configs/extractor/`, `tests/extractor/` | Config baseline, smoke CPU, Colab GPU và các test synthetic/fixture. |
+
+### Trình tự trên Colab sau khi có bàn giao
+
+1. Mở notebook GPU, checkout commit TV2 đã chốt, chạy các lệnh từ gốc repo.
+   Dùng bản PyTorch CUDA tương thích runtime Colab và kiểm tra
+   `torch.cuda.is_available()`. Dùng kho artifact được duyệt và giữ
+   checkpoint bên ngoài checkout.
+2. Chuẩn bị manifest chỉ gồm train/validation cùng nhãn đã review.
+   Giữ split test do TV4 đóng băng ở ngoài lượt chọn model. Chốt
+   `selection_metric`, top-k và token budget trên validation trước khi
+   chạy config chính thức.
+3. Chạy theo các lệnh dưới đây sau khi thay biến đường dẫn. Thêm
+   `--resume` vào lệnh train nếu đã có `last.ckpt` hợp lệ. Có thể
+   dùng `--resume best` để khôi phục từ checkpoint tốt nhất.
+
+```bash
+python -m src.models.extractor train --manifest "$manifest" \
+  --config "$colab_config" --output "$runs"
+
+python -m src.models.extractor infer "$document" --checkpoint "$runs/best.ckpt" \
+  --device cuda --top-k "$top_k" --token-budget "$token_budget"
+
+python -m src.models.extractor evaluate --manifest "$manifest" \
+  --checkpoint "$runs/best.ckpt" --device cuda --top-k "$top_k" \
+  --token-budget "$token_budget" --output "$runs/validation.json" \
+  --csv "$runs/validation.csv"
+```
+
+### Checklist còn lại
+
+- [ ] **TV1/TV4:** Bàn giao corpus đủ điều kiện, metadata/provenance ổn định,
+  manifest theo công ty và báo cáo kiểm tra trùng/lệch split.
+- [ ] **TV4:** Bàn giao nhãn câu đã review, fact gold có liên kết câu hoặc ô
+  đã review, và split test đã đóng băng.
+- [ ] **TV3/TV5:** Duyệt schema bundle và cách mang evidence ô bảng. Kiểm thử
+  tokenizer BARTpho và ngân sách với đầu vào render đầy đủ, gồm marker,
+  prefix và facts.
+- [ ] **TV5/TV2:** Chốt adapter, phiên bản dependency, vị trí artifact và
+  test tích hợp. Chạy smoke CUDA/AMP, kiểm tra resume và tải checkpoint
+  ở môi trường đích.
+- [ ] **TV2:** Chạy train chính thức trên corpus đã duyệt. Chọn checkpoint
+  trên validation, ghi nhận cấu hình và giao checkpoint cùng báo cáo.
+  Chạy đánh giá test theo lịch và quy trình đóng băng của nhóm.

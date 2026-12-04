@@ -50,6 +50,40 @@ def _check_split_overlap(records: list[JsonObject], splits: dict[str, str]) -> N
                 raise ValueError("Split overlap by related document ID")
 
 
+def synthetic_examples() -> tuple[
+    list[JsonObject], dict[str, str], dict[tuple[str, str], SentenceLabel]
+]:
+    splits: dict[str, str] = {}
+    records: list[JsonObject] = []
+    labels: dict[tuple[str, str], SentenceLabel] = {}
+    # Financial keywords are positive and filler is negative by synthetic convention.
+    texts = ["doanh thu tăng", "phụ lục biên bản", "  ", "lợi nhuận tăng", "đọc thêm"]
+    for i in range(16):
+        identifier = f"synthetic-{i}"
+        sentences: list[JsonObject] = [
+            {
+                "sentence_id": f"s{j}",
+                "source_order": j,
+                "page": 1,
+                "text": f"{text} {i}" if text.strip() else text,
+            }
+            for j, text in enumerate(texts)
+        ]
+        records.append(
+            {
+                "schema_version": "1",
+                "document_id": identifier,
+                "metadata": {"synthetic": True},
+                "pages": [{"page": 1, "text": "\n".join(item["text"] for item in sentences)}],
+                "sentences": sentences,
+            }
+        )
+        splits[identifier] = "train" if i < 12 else "validation"
+        for j, value in ((0, 1), (1, 0), (3, 1)):
+            labels[identifier, f"s{j}"] = SentenceLabel(value, "synthetic")
+    return records, splits, labels
+
+
 def load_training_data(
     manifest: Path | None, *, window_size: int, overlap: int, max_tokens: int
 ) -> TrainingData:
@@ -58,31 +92,7 @@ def load_training_data(
     records: list[JsonObject] = []
     labels: dict[tuple[str, str], SentenceLabel] = {}
     if manifest is None:
-        # Financial keywords are positive and filler is negative by synthetic convention.
-        texts = ["doanh thu tăng", "phụ lục biên bản", "  ", "lợi nhuận tăng", "đọc thêm"]
-        for i in range(16):
-            identifier = f"synthetic-{i}"
-            sentences: list[JsonObject] = [
-                {
-                    "sentence_id": f"s{j}",
-                    "source_order": j,
-                    "page": 1,
-                    "text": f"{text} {i}" if text.strip() else text,
-                }
-                for j, text in enumerate(texts)
-            ]
-            records.append(
-                {
-                    "schema_version": "1",
-                    "document_id": identifier,
-                    "metadata": {"synthetic": True},
-                    "pages": [{"page": 1, "text": "\n".join(item["text"] for item in sentences)}],
-                    "sentences": sentences,
-                }
-            )
-            splits[identifier] = "train" if i < 12 else "validation"
-            for j, value in ((0, 1), (1, 0), (3, 1)):
-                labels[identifier, f"s{j}"] = SentenceLabel(value, "synthetic")
+        records, splits, labels = synthetic_examples()
     else:
         payload = json.loads(manifest.read_text(encoding="utf-8"))
         if not isinstance(payload, dict) or any(

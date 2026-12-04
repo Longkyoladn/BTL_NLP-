@@ -74,3 +74,13 @@ def textrank_scores(sentences: list[JsonObject], neighbors: int = 8) -> dict[str
             break
 
     return {sentence["sentence_id"]: score for sentence, score in zip(ordered, scores)}
+
+
+def score_baseline(
+    method: str, sentences: list[JsonObject], neighbors: int
+) -> tuple[str, dict[str, float]]:
+    if method == "textrank":
+        scores = textrank_scores(sentences, neighbors)
+        if scores is not None:
+            return method, scores
+    return "lead-k", lead_k_scores(sentences)

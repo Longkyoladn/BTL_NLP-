@@ -1,13 +1,27 @@
-"""Terminal entry point for baseline extraction and training."""
+"""Terminal entry point for extraction, training and validation."""
 
 import argparse
 import json
 from pathlib import Path
 
-from .baselines import lead_k_scores, textrank_scores
+from .baselines import score_baseline
 from .evidence import build_evidence_bundle
 from .records import load_document
 from .selection import select_sentences
+
+
+def _validate_output_paths(outputs: list[Path | None], inputs: list[Path | None]) -> None:
+    reserved = [path for path in inputs if path is not None]
+    for output in outputs:
+        if output is None:
+            continue
+        if any(
+            output.resolve() == path.resolve()
+            or (output.exists() and path.exists() and output.samefile(path))
+            for path in reserved
+        ):
+            raise ValueError("Output paths must be distinct from inputs and each other")
+        reserved.append(output)
 
 
 def main() -> int:
@@ -33,7 +47,61 @@ def main() -> int:
         choices=("last", "best"),
         help="Resume from last.ckpt, or explicitly choose best.ckpt",
     )
+    infer = commands.add_parser("infer", help="Extract evidence with a BiLSTM checkpoint")
+    infer.add_argument("input", type=Path)
+    evaluate = commands.add_parser("evaluate", help="Compare the three methods on validation")
+    eval_source = evaluate.add_mutually_exclusive_group(required=True)
+    eval_source.add_argument("--synthetic", action="store_true")
+    eval_source.add_argument("--manifest", type=Path)
+    evaluate.add_argument("--csv", type=Path)
+    evaluate.add_argument("--textrank-neighbors", type=int, default=8)
+    for command in (infer, evaluate):
+        command.add_argument("--checkpoint", type=Path, required=True)
+        command.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+        command.add_argument("--batch-size", type=int, default=4)
+        command.add_argument("--top-k", type=int, default=5)
+        command.add_argument("--token-budget", type=int, default=120)
+        command.add_argument("--output", type=Path)
     args = parser.parse_args()
+
+    if args.command in ("infer", "evaluate"):
+        try:
+            if args.command == "infer":
+                _validate_output_paths([args.output], [args.input, args.checkpoint])
+            else:
+                _validate_output_paths([args.output, args.csv], [args.manifest, args.checkpoint])
+            from .infer import ExtractorInference
+
+            extractor = ExtractorInference(args.checkpoint, args.device)
+            if args.command == "infer":
+                report = extractor.extract(
+                    load_document(args.input),
+                    top_k=args.top_k,
+                    token_budget=args.token_budget,
+                    batch_size=args.batch_size,
+                )
+            else:
+                from .evaluate import compare, load_validation_examples, write_csv
+
+                report = compare(
+                    load_validation_examples(args.manifest),
+                    extractor,
+                    top_k=args.top_k,
+                    token_budget=args.token_budget,
+                    batch_size=args.batch_size,
+                    neighbors=args.textrank_neighbors,
+                )
+                report["data_mode"] = "synthetic" if args.synthetic else "reviewed_validation"
+                if args.csv is not None:
+                    write_csv(args.csv, report)
+            encoded = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
+            if args.output is None:
+                print(encoded)
+            else:
+                args.output.write_text(encoded + "\n", encoding="utf-8")
+        except (OSError, ValueError, RuntimeError, ImportError, KeyError, TypeError) as error:
+            parser.error(str(error))
+        return 3 if report.get("status") == "NO_EVIDENCE" else 0
 
     if args.command == "train":
         try:
@@ -54,12 +122,9 @@ def main() -> int:
 
         document = load_document(args.input)
         sentences = document["sentences"]
-        scores = None
-        if method == "textrank":
-            scores = textrank_scores(sentences, config["textrank_neighbors"])
-        if scores is None:
-            method = "lead-k"
-            scores = lead_k_scores(sentences)
+        method, scores = score_baseline(
+            method, sentences, config["textrank_neighbors"] if method == "textrank" else 8
+        )
 
         selected, used = select_sentences(
             sentences,

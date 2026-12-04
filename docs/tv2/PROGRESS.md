@@ -160,3 +160,72 @@ Hai quy tắc trên là hướng triển khai cho giai đoạn sau.
   **95% (676/714)**. Ruff lint, Ruff format, mypy và `pip check` pass.
   Cảnh báo NumPy tùy chọn vẫn xuất hiện khi import PyTorch. Baseline
   CLI còn chạy bằng Python không cài torch. Kiến trúc model giữ nguyên.
+
+## Giai đoạn 4
+
+- Inference CPU nạp checkpoint có SHA-256, kiểm tra version và trọng số
+  BiLSTM-Attention, dùng vocabulary đã lưu. Checkpoint Giai đoạn 3
+  được đọc lại thành công. Eval/inference mode và `owning_windows`
+  tạo đúng một logit mỗi câu hợp lệ. Test xác nhận trọng số giữ nguyên,
+  thay batch size không làm đổi logits ngoài sai số số học, và đầu ra
+  giữ metadata nguồn.
+- Evaluation so ba phương pháp trên cùng tài liệu, top-k và ngân sách.
+  Tách câu đã có nhãn và câu chưa biết nhãn. Metric mẫu số 0 là
+  `null`. Fact coverage cần fact gold và liên kết evidence đã review.
+  JSON có số đo theo tài liệu, micro/macro và thống kê token, thời gian,
+  `NO_EVIDENCE`. CSV có một dòng theo tài liệu và phương pháp.
+- Pipeline CPU synthetic train hai epoch rồi infer/evaluate. Validation
+  gồm 4 tài liệu, 8 câu dương, 4 câu âm và 4 câu chưa gán nhãn trong
+  phạm vi câu không rỗng. Cùng top-k 2, budget 9 token theo khoảng trắng,
+  không đặt ngưỡng salience. Micro và macro bằng nhau trong lượt này.
+
+| Phương pháp | Precision | Recall@9 | F1 | Câu chọn chưa có nhãn | Tổng token |
+|---|---:|---:|---:|---:|---:|
+| Lead-k | 0,50 | 0,50 | 0,50 | 0 | 36 |
+| TF-IDF/TextRank | 1,00 | 1,00 | 1,00 | 0 | 32 |
+| BiLSTM-Attention | 1,00 | 0,50 | 0,667 | 4 | 28 |
+
+- Cả ba phương pháp có `NO_EVIDENCE` rate 0/4 và fact coverage
+  `null`. BiLSTM có precision 1,00 trên những câu được chọn **có
+  nhãn**. Bốn câu được chọn chưa biết nhãn nằm ngoài phép tính này.
+  Kết quả synthetic chỉ dùng để kiểm chứng pipeline.
+- Cấu hình chọn best trong lượt smoke dùng micro Recall@9, ưu tiên
+  validation BCE thấp hơn khi hòa rồi epoch sớm hơn. Hai epoch cùng
+  Recall@9 = 0,50. Epoch 2 được chọn do BCE 0,456076 thấp hơn 0,461520.
+- Pytest pass **79 test và 16 subtest**, coverage **94% (923/981)**.
+  Ruff lint/format, mypy (14 file nguồn) và `pip check` pass.
+  Baseline CLI đã chạy trong Python không cài PyTorch. Kết quả train,
+  infer và evaluate đã xác minh trên PyTorch 2.9.1+cpu. CUDA inference
+  và AMP train chưa chạy trên GPU. Chưa đánh giá corpus test chính thức.
+
+## Review bàn giao phần cốt lõi
+
+- Audit inference xác nhận nạp vocab đã lưu, kiểm tra SHA-256 và chạy
+  eval/inference mode. Chỉ chấm mỗi câu ở cửa sổ phụ trách, bỏ padding
+  và câu rỗng. Đã thêm kiểm tra shape logits và regression cho điểm
+  không hữu hạn. Batch size khác nhau cho kết quả ổn định trong sai số
+  số học. Trọng số, thứ tự và provenance được giữ.
+- Checkpoint có version sai kiểu hoặc payload không đọc được trả lỗi
+  rõ ràng. CLI chặn output trùng checkpoint, đầu vào trực tiếp hoặc
+  output còn lại. Không fallback khi checkpoint hỏng.
+- Evaluation ghi thêm số và tỷ lệ câu được chọn đã có nhãn ở từng
+  tài liệu và tổng hợp. Precision là metric có điều kiện trên phần
+  đã có nhãn. Test tính tay xác nhận precision/recall/F1, micro/macro,
+  `null` khi mẫu số 0, fact có evidence đã review, `NO_EVIDENCE`
+  và TextRank ghi phương pháp thực tế khi fallback.
+- Smoke CPU resume từ epoch 1 hoàn thành epoch 2 với 11 bước Adam,
+  validation BCE 0,456076, Recall@9 = 0,50. Test xác nhận resume giữ
+  metric tốt nhất và giữ epoch sớm hơn khi hòa cả Recall và BCE.
+  Checkpoint Giai đoạn 3 thật từ smoke cũ được load/infer, rồi resume
+  bằng chế độ BCE tới epoch 3 ở một thư mục tạm riêng.
+- Evaluation lại dùng top-k 2 và budget 9 trên 4 tài liệu synthetic.
+  Lead-k và TextRank chọn 8/8 câu có nhãn. BiLSTM chọn 4/8 câu có
+  nhãn (50%), nên precision có điều kiện 1,00 không mô tả bốn câu
+  chưa có nhãn. Chỉ số synthetic dùng để kiểm tra pipeline.
+- PyTorch 2.9.1+cpu, **85 test và 16 subtest pass**, coverage
+  **95% (944/998)**. Ruff lint/format, mypy (14 file nguồn) và
+  `pip check` pass. Baseline CLI chạy trong Python thiếu PyTorch.
+  CUDA inference và AMP trên GPU vẫn chờ xác minh.
+- README có sơ đồ module, lệnh train/infer/evaluate cho Colab và
+  checklist bàn giao còn lại. Test chính thức chờ corpus và split
+  được nhóm duyệt.
