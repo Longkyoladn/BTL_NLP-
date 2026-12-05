@@ -20,9 +20,12 @@ from src.verifier.schemas import (
 )
 
 METRIC_ALIASES: dict[str, list[str]] = {
+    "revenue_yoy": ["tăng trưởng doanh thu thuần", "tăng trưởng doanh thu"],
+    "gross_profit_yoy": ["tăng trưởng lợi nhuận gộp", "tăng trưởng lãi gộp"],
+    "net_profit_yoy": ["tăng trưởng lợi nhuận sau thuế", "tăng trưởng lnst"],
     "revenue": ["doanh thu thuần", "doanh thu bán hàng", "doanh thu"],
     "gross_profit": ["lợi nhuận gộp", "lãi gộp"],
-    "net_profit": ["lợi nhuận sau thuế", "lnst", "lãi ròng", "lợi nhuận ròng"],
+    "net_profit": ["lợi nhuận sau thuế", "lnst", "lãi ròng", "lợi nhuận ròng", "lỗ sau thuế", "lỗ ròng"],
     "gross_margin": ["biên lợi nhuận gộp", "biên lãi gộp"],
     "net_margin": ["biên lợi nhuận ròng", "biên lợi nhuận sau thuế", "biên lãi ròng"],
     "total_assets": ["tổng tài sản"],
@@ -129,7 +132,7 @@ def verify_summary(
         value = parse_vietnamese_number(raw_num)
         unit = parse_unit(raw_unit)
 
-        if value is not None and value > 0 and re.search(r"\bâm\b", claim_text.lower()):
+        if value is not None and value > 0 and re.search(r"\b(?:âm|lỗ)\b", claim_text.lower()):
             value = -value
 
         if value is None:
