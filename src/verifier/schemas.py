@@ -54,6 +54,20 @@ class FactItem(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
     formula: Optional[str] = None
 
+    @field_validator("report_type", mode="before")
+    @classmethod
+    def coerce_tv1_report_type(cls, v: Any) -> Any:
+        """Accept TV1 report_type values (e.g. quarterly_consolidated) alongside ReportType."""
+        if isinstance(v, ReportType):
+            return v
+        if isinstance(v, str):
+            lowered = v.strip().lower()
+            if lowered in {"annual_consolidated", "quarterly_consolidated"}:
+                return ReportType.CONSOLIDATED
+            if lowered in {"annual_separate", "quarterly_separate"}:
+                return ReportType.SEPARATE
+        return v
+
     @field_validator("value", mode="before")
     @classmethod
     def validate_decimal_value(cls, v: Any) -> Decimal:

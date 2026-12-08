@@ -124,7 +124,14 @@ def default_mock_generator(
             "billion_VND": "tỷ đồng",
             "percent": "%",
         }.get(str(unit), "đồng")
-        biz_line = f"Doanh thu thuần năm {fact_period} đạt {val} {unit_label}."
+        period_str = str(fact_period)
+        if period_str.endswith("-FY"):
+            period_phrase = f"năm {period_str[:-3]}"
+        elif len(period_str) == 4 and period_str.isdigit():
+            period_phrase = f"năm {period_str}"
+        else:
+            period_phrase = period_str
+        biz_line = f"Doanh thu thuần {period_phrase} đạt {val} {unit_label}."
     else:
         biz_line = "Báo cáo ghi nhận hoạt động kinh doanh ổn định theo dữ liệu nguồn đã cung cấp."
 
@@ -169,12 +176,18 @@ def _run_extractor(document: dict[str, Any], config: PipelineConfig) -> dict[str
         from src.models.extractor.selection import select_sentences
 
         validated = validate_document(document)
-        scored = score_baseline(validated, config.extractor_method)
+        actual_method, scores = score_baseline(
+            config.extractor_method, validated["sentences"], neighbors=8
+        )
         selected, tokens_used = select_sentences(
-            scored, top_k=config.top_k, token_budget=config.token_budget
+            validated["sentences"], scores, top_k=config.top_k, token_budget=config.token_budget
         )
         return build_evidence_bundle(
-            validated, selected, method=config.extractor_method, tokens_used=tokens_used
+            validated,
+            selected,
+            method=actual_method,
+            tokens_used=tokens_used,
+            include_page_table_facts=True,
         )
     except ImportError:
         sentences = list(document.get("sentences", []))[: config.top_k]

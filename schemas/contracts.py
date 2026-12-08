@@ -206,6 +206,16 @@ def adapt_tv1_fact_to_v1(
     )
 
 
+def normalize_period_v1(period: Optional[str]) -> str:
+    """Normalize TV1/TV4 period labels into canonical YYYY-FY / YYYY-Qn strings."""
+    if not period:
+        return "unknown"
+    text = period.strip()
+    if len(text) == 4 and text.isdigit():
+        return f"{text}-FY"
+    return text
+
+
 def to_verifier_fact_dict(fact: FactItemV1) -> dict[str, Any]:
     """Convert `FactItemV1` to a dict directly consumable by TV4 `FactItem`."""
     verifier_units = {
@@ -222,7 +232,7 @@ def to_verifier_fact_dict(fact: FactItemV1) -> dict[str, Any]:
         "metric": fact.metric,
         "value": str(fact.value),
         "unit": unit_val,
-        "period": fact.period,
+        "period": normalize_period_v1(fact.period),
         "report_type": fact.report_type.value,
         "evidence_ids": list(fact.evidence_ids),
         "formula": fact.formula,
