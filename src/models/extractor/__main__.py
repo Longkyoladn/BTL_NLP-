@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import sys
+from io import TextIOWrapper
 from pathlib import Path
 
 from .baselines import score_baseline
@@ -143,4 +145,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # The CLI emits UTF-8 JSON even when a redirected stream uses a legacy encoding.
+    if isinstance(sys.stdout, TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     raise SystemExit(main())

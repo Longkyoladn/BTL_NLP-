@@ -25,6 +25,109 @@ cấu hình khác. Có thể ghi kết quả ra file bằng chuyển hướng st
 | `2` | Lỗi tham số, cấu hình hoặc record đầu vào. Chi tiết trên stderr. |
 | `3` | JSON có `status: "NO_EVIDENCE"`. Không có câu phù hợp ngưỡng, giới hạn hoặc ngân sách. |
 
+## Phát triển TV2 trên Windows và CUDA
+
+Môi trường đã kiểm thử dùng Windows 11 24H2, RTX 4050 Laptop 6 GiB, driver NVIDIA
+`621.47`, Python `3.12.16` và PyTorch `2.9.1+cu128`. CLI
+`python -m src.models.extractor` xuất JSON UTF-8 cả khi stdout đi qua pipe
+hoặc được chuyển hướng. Tiến trình đọc stdout cần giải mã theo UTF-8.
+
+[Cấu hình laptop](../../configs/extractor/train_local_cuda.json) dùng BF16,
+batch size 4 và accumulation 2. Lượt synthetic đã xác minh train, clipping,
+resume và inference trên CUDA. Ở batch đầy, BF16 và FP32 đều cập nhật Adam,
+còn FP16 với GradScaler mặc định bị overflow. Xem
+[số đo, phạm vi và kết quả resume](PROGRESS.md#xác-minh-tv2-trên-windows-và-rtx-4050).
+
+Chạy từ gốc repo trong PowerShell. Chọn một thư mục output mới ngoài Git.
+`--epochs 1` giới hạn lượt smoke ở một epoch. Dùng `precision: "off"`
+trong bản sao cấu hình nếu cần đối chiếu FP32 hoặc GPU đích chưa chạy được BF16.
+
+```powershell
+$python = './.venv/Scripts/python.exe'
+$run = Join-Path ([IO.Path]::GetTempPath()) ('tv2-cuda-' + [guid]::NewGuid())
+& $python -B -m src.models.extractor train --synthetic --config configs/extractor/train_local_cuda.json --epochs 1 --output $run
+& $python -B -m src.models.extractor evaluate --synthetic --checkpoint (Join-Path $run 'best.ckpt') --device cuda --top-k 2 --token-budget 9
+```
+
+### Kiểm thử và coverage trên Windows
+
+Bộ công cụ đã dùng gồm pytest `9.2.0`, pytest-cov `7.1.0`, coverage
+`7.18.0`, Ruff `0.17.6` và mypy `2.4.1`. Coverage cần đo cả các
+subprocess chạy CLI. Các lệnh bên dưới dùng cấu hình coverage cục bộ trong
+`.venv` và quy tắc Ruff chỉ định trên dòng lệnh.
+
+```powershell
+$python = './.venv/Scripts/python.exe'
+$env:OMP_NUM_THREADS = '1'
+$env:MKL_NUM_THREADS = '1'
+@('[run]', 'patch = subprocess') | Set-Content -Encoding ASCII .venv/coverage-tv2.ini
+& $python -B -m pytest -q -p no:cacheprovider --cov=src.models.extractor --cov-config=.venv/coverage-tv2.ini --cov-report=term-missing tests/extractor
+& $python -B -m pytest -q -p no:cacheprovider tests/extractor/test_baseline.py -k stdout_is_utf8
+& $python -B -m ruff --isolated check --no-cache --select E4,E7,E9,F src/models/extractor tests/extractor
+& $python -B -m ruff --isolated format --check --no-cache --line-length 100 src/models/extractor tests/extractor
+& $python -B -m mypy src/models/extractor
+& $python -B -m pip check
+```
+
+Lint pass với `E4,E7,E9,F` và format check pass ở 100 ký tự. Ruff `0.17.6`
+với bộ luật mặc định báo 10 chẩn đoán. Với độ dài mặc định 88 ký tự,
+format check báo 17 file cần định dạng lại. Thiết lập chung chờ TV5 thống nhất.
+
+### Giữ checksum fixture trên Windows
+
+Test SHA-256 đọc byte thô của fixture. Khi checkout với `core.autocrlf=true`
+và fixture thiếu thuộc tính `eol`, Git có thể đổi LF thành CRLF. JSON vẫn
+đọc được nhưng hash đổi. Dùng `git ls-files --eol -- <fixture>` để thấy
+`i/lf` ở index và `w/crlf` ở working tree. Checkout đã xử lý sẽ hiện
+`i/lf w/lf` và `git check-attr text eol -- <fixture>` cho `eol: lf`.
+
+Quy tắc `.gitattributes` đề xuất cho TV5 duyệt chỉ áp dụng cho fixture này.
+
+```gitattributes
+tests/extractor/fixtures/document_record_v1.json text eol=lf
+```
+
+Trong lúc chờ, có thể dùng `.git/info/attributes` riêng của clone. Đoạn
+sau in hash LF và CRLF để tái hiện khác biệt, rồi khôi phục byte của fixture
+từ HEAD khi bản đang có chỉ khác kiểu xuống dòng. Giữ nguyên thay đổi đang
+stage bằng cách kiểm tra index trước khi chạy.
+
+```powershell
+$python = './.venv/Scripts/python.exe'
+$fixture = 'tests/extractor/fixtures/document_record_v1.json'
+git diff --cached --exit-code HEAD -- $fixture
+if ($LASTEXITCODE -ne 0) { throw 'Review the staged fixture before continuing.' }
+$attributes = git rev-parse --git-path info/attributes
+$rule = "$fixture text eol=lf"
+if ($rule -notin (Get-Content -LiteralPath $attributes -ErrorAction SilentlyContinue)) {
+    Add-Content -Encoding ASCII -LiteralPath $attributes -Value @('', $rule)
+}
+@'
+from hashlib import sha256
+from pathlib import Path
+from subprocess import check_output
+import sys
+
+fixture = Path(sys.argv[1])
+lf = check_output(["git", "show", f"HEAD:{fixture.as_posix()}"])
+crlf = lf.replace(b"\n", b"\r\n")
+print("LF  ", sha256(lf).hexdigest())
+print("CRLF", sha256(crlf).hexdigest())
+current = fixture.read_bytes()
+if current != lf:
+    if current != crlf:
+        raise SystemExit("Review fixture changes before writing.")
+    fixture.write_bytes(lf)
+'@ | & $python -B - $fixture
+if ($LASTEXITCODE -ne 0) { throw 'Fixture bytes need review.' }
+git check-attr text eol -- $fixture
+git ls-files --eol -- $fixture
+Get-FileHash -Algorithm SHA256 -LiteralPath $fixture
+```
+
+SHA-256 mong đợi là
+`cf32c65d0227d737fc9025416daac8f70b59b410e823f8f3f62c46f00cf33640`.
+
 ## Cách chọn câu
 
 - Lead-k gán điểm `1 / thứ hạng` cho câu có văn bản theo thứ tự nguồn.
@@ -182,7 +285,8 @@ còn thứ hạng nội bộ do hidden state quyết định.
 `configs/extractor/train_colab.json` dùng CUDA FP16, scaler và
 accumulation 4. Có thể chọn `bf16` nếu GPU hỗ trợ, hoặc `off` cho
 FP32. Cần kiểm tra CUDA/AMP trên GPU Colab trước lượt chạy chính thức.
-Kết quả smoke và resume hiện được xác minh trên CPU.
+Kết quả [smoke và resume trên CUDA laptop](PROGRESS.md#xác-minh-tv2-trên-windows-và-rtx-4050)
+dùng cấu hình riêng.
 
 Adapter `--manifest` là định dạng tạm của TV2. Mỗi
 `documents[]` gồm `path` tới JSON TV1 và `split` là `train` hoặc
@@ -296,7 +400,7 @@ Cloud. CUDA inference và AMP train cần smoke riêng trên GPU Colab.
 | `baselines.py`, `selection.py`, `evidence.py` | Lead-k/TextRank, chọn theo top-k/ngân sách và xuất bundle kèm provenance. |
 | `model.py`, `train.py`, `training_data.py`, `checkpoint.py` | BiLSTM-Attention, masked BCE, adapter dữ liệu TV2 và checkpoint có checksum. |
 | `infer.py`, `evaluate.py`, `__main__.py` | Chấm một logit mỗi câu, so sánh validation và cung cấp các lệnh CLI. |
-| `configs/extractor/`, `tests/extractor/` | Config baseline, smoke CPU, Colab GPU và các test synthetic/fixture. |
+| `configs/extractor/`, `tests/extractor/` | Config baseline, smoke CPU, CUDA laptop, Colab GPU và các test synthetic/fixture. |
 
 ### Trình tự trên Colab sau khi có bàn giao
 

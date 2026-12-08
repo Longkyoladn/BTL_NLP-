@@ -229,3 +229,81 @@ Hai quy tắc trên là hướng triển khai cho giai đoạn sau.
 - README có sơ đồ module, lệnh train/infer/evaluate cho Colab và
   checklist bàn giao còn lại. Test chính thức chờ corpus và split
   được nhóm duyệt.
+
+## Xác minh TV2 trên Windows và RTX 4050
+
+Smoke GPU ngày 08-12-2026 dùng Acer Nitro ANV15-52, Intel Core 5 210H,
+RAM 16 GiB, Windows 11 Home Single Language 24H2 build `26100.9711`,
+RTX 4050 Laptop 6 GiB và driver NVIDIA `621.47`. Môi trường dùng Python
+`3.12.16`, PyTorch `2.9.1+cu128`, pytest `9.2.0`, pytest-cov `7.1.0`,
+coverage `7.18.0`, Ruff `0.17.6` và mypy `2.4.1`.
+
+### Train và resume trên dữ liệu synthetic
+
+Ba lượt cùng dùng CLI, seed 42, embedding 128, hidden size 64 mỗi hướng,
+window/overlap/max tokens 128/32/128, batch size 4 và accumulation 2.
+Mỗi lượt có 4 epoch, 12 batch train và 8 cập nhật Adam.
+
+| Precision | Train BCE epoch 1 → 4 | Validation BCE epoch 1 → 4 | Gradient norm đỉnh trước clip |
+|---|---:|---:|---:|
+| FP32 | 0,459879 → 0,405759 | 0,442664 → 0,387393 | 0,220252 |
+| FP16 | 0,459878 → 0,405757 | 0,442662 → 0,387399 | 0,220274 |
+| BF16 | 0,459862 → 0,405749 | 0,442718 → 0,387401 | 0,220239 |
+
+- Cả 14 tensor tham số thay đổi sau epoch 1. Kiểm tra riêng xác nhận
+  `owning_windows` tính mỗi câu có nhãn trong vùng overlap đúng một lần,
+  bỏ qua batch thiếu nhãn và cập nhật nhóm accumulation cuối. Với ngưỡng
+  chẩn đoán `0,01`, norm giảm từ `0,422–0,453` xuống khoảng `0,010`.
+  Trace FP16 ghi nhận `unscale → clip → Adam`. Ngưỡng của lượt train là `1,0`.
+- `last.ckpt` và `best.ckpt` qua kiểm tra SHA-256. Nạp lại epoch 1 trên CUDA
+  khôi phục trọng số, Adam, RNG Python/PyTorch/CUDA và scaler FP16. Ở epoch 2,
+  cả lượt liên tục lẫn lượt resume có `global_step=4`. Trạng thái khớp chính
+  xác và sai lệch tuyệt đối của logits, train BCE, validation BCE đều bằng 0
+  trong đối chiếu này.
+- CPU và CUDA nạp cùng checkpoint, xuất EvidenceBundleV1 và chọn cùng câu.
+  Sai lệch tuyệt đối lớn nhất là `5,55e-5` logit và `1,37e-5` salience.
+  Ca overlap trả 129 logits cho 129 câu hợp lệ duy nhất. Trên 4 tài liệu
+  validation synthetic, CPU và CUDA cho cùng micro-F1 của Lead-k (0,50),
+  TextRank (1,00) và BiLSTM-Attention (1,00).
+
+### Thời gian và VRAM
+
+Thời gian train được đồng bộ CUDA ở hai đầu và đo riêng với khởi tạo,
+validation và checkpoint. ms/bước là thời gian train chia cho số lượt Adam
+ở epoch 2–4. VRAM là đỉnh allocated/reserved của PyTorch, tính bằng MiB.
+Phép thử batch đầy `4 × 128 × 128` gồm một batch warm-up và ba batch đo.
+
+| Precision | Train 4 epoch (s) | ms/bước, epoch 2–4 | VRAM lượt CLI | Batch đầy (s) | VRAM batch đầy | Adam/overflow ở batch đầy |
+|---|---:|---:|---:|---:|---:|---:|
+| FP32 | 1,624 | 31,54 | 36,0 / 40 | 0,147 | 84,4 / 90 | 2 / 0 |
+| FP16 | 0,999 | 31,82 | 35,7 / 40 | 0,124 | 83,5 / 90 | 0 / 2 |
+| BF16 | 1,076 | 29,90 | 35,7 / 40 | 0,132 | 84,4 / 90 | 2 / 0 |
+
+FP16 mặc định cũng overflow ở warm-up và kết thúc với scale `8192`.
+Đối chứng đổi initial scale thành `1024` chỉ trong script chẩn đoán cho
+đủ 2 bước Adam và 0 overflow. Chọn BF16, batch 4 và accumulation 2 vì
+chế độ này hoàn thành cập nhật ở cả hai kích thước và đã qua resume.
+FP32 là mốc đối chiếu và phương án dự phòng. Mẫu đo ít nên các số thời gian
+và VRAM chỉ mô tả workload synthetic đã chạy.
+
+### Kiểm tra sau sửa encoding và việc còn lại
+
+- Regression cp1252 tái hiện lỗi trước khi sửa và pass sau khi stdout của CLI
+  dùng UTF-8. Đã kiểm tra pipe, chuyển hướng file và JSON trên fixture
+  synthetic với `PYTHONUTF8=0`. Toàn bộ extractor đạt **86 test, 16 subtest
+  và coverage 95% (948/1002)**. Ruff lint `E4,E7,E9,F`, format check ở 100
+  ký tự, mypy và `pip check` pass. Ruff mặc định còn 10 chẩn đoán. PyTorch
+  có một cảnh báo NumPy tùy chọn.
+- [Cấu hình laptop và lệnh chạy lại](README.md#phát-triển-tv2-trên-windows-và-cuda)
+  đã chạy CUDA BF16 một epoch với 3 batch train, 2 bước Adam và 0 overflow.
+  Train/validation BCE lần lượt là `0,459862` và `0,442718`.
+- Đề xuất chuẩn hóa một trình chạy smoke TV2 dùng `--synthetic`, nhận
+  đường dẫn repo và thư mục output mới. Kiểm tra SHA-256, resume và so sánh
+  logits nên có thể chạy độc lập. Phần móc vào training loop để đo timing,
+  VRAM hoặc ép overflow nên để ở chế độ chẩn đoán riêng. Các script thử
+  nghiệm hiện lưu cùng artifact cục bộ, ngoài Git.
+- Trước khi train chính thức, cần corpus và nhãn đã review, báo cáo chống
+  leakage, và phép đo throughput, VRAM, gradient trên batch có phân bố độ
+  dài thực tế. Khi đó mới đo chất lượng trên validation và đánh giá test
+  theo quy trình đóng băng của nhóm. Các kết quả hiện tại chỉ xác minh
+  hoạt động của pipeline trên dữ liệu synthetic.

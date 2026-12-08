@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -266,6 +267,21 @@ class CliTests(unittest.TestCase):
                 order = [sentence["source_order"] for sentence in bundle["sentences"]]
                 self.assertEqual(order, sorted(order))
                 self.assertEqual(bundle["facts"], [])
+
+    def test_stdout_is_utf8_with_cp1252_stdio(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "src.models.extractor", "baseline", str(FIXTURE)],
+            env={**os.environ, "PYTHONIOENCODING": "cp1252:strict", "PYTHONUTF8": "0"},
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = result.stdout.decode("utf-8")
+        expected = "Lợi nhuận tăng 12,5%."
+        self.assertIn(expected, output)
+        bundle = json.loads(output)
+        self.assertEqual(bundle["status"], "OK")
+        self.assertEqual(bundle["sentences"][1]["text"], expected)
 
     def test_textrank_fallback_emits_lead_k_sentence(self):
         record = load_document(FIXTURE)

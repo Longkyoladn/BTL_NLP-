@@ -1,0 +1,16 @@
+{
+  "device": "cuda",
+  "precision": "bf16",
+  "batch_size": 4,
+  "accumulation_steps": 2,
+  "embedding_dim": 128,
+  "hidden_size": 64,
+  "window_size": 128,
+  "overlap": 32,
+  "max_tokens": 128,
+  "learning_rate": 0.001,
+  "gradient_clip": 1.0,
+  "seed": 42,
+  "epochs": 10,
+  "dropout": 0.2
+}
