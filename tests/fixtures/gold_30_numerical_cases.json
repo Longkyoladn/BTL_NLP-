@@ -1,0 +1,312 @@
+[
+  {
+    "case_id": "case_01",
+    "category": "unit_and_vn_format",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1250.5", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]}
+    ],
+    "claim_text": "Doanh thu thuần đạt 1.250,5 tỷ đồng.",
+    "expected_status": "verified",
+    "rationale": "Định dạng số Việt Nam (dấu chấm hàng nghìn, dấu phẩy thập phân) khớp chính xác."
+  },
+  {
+    "case_id": "case_02",
+    "category": "unit_and_vn_format",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1500000", "unit": "million_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]}
+    ],
+    "claim_text": "Doanh thu thuần đạt 1.500 tỷ đồng.",
+    "expected_status": "verified",
+    "rationale": "Quy đổi tương đương 1.500 tỷ đồng = 1.500.000 triệu đồng."
+  },
+  {
+    "case_id": "case_03",
+    "category": "unit_and_vn_format",
+    "facts": [
+      {"fact_id": "f1", "metric": "net_profit", "value": "50000000", "unit": "thousand_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_10"]}
+    ],
+    "claim_text": "Lợi nhuận sau thuế đạt 50 tỷ đồng.",
+    "expected_status": "verified",
+    "rationale": "Quy đổi tương đương 50 tỷ đồng = 50.000.000 nghìn đồng."
+  },
+  {
+    "case_id": "case_04",
+    "category": "unit_and_vn_format",
+    "facts": [
+      {"fact_id": "f1", "metric": "total_assets", "value": "2000000000000", "unit": "VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["bs_1"]}
+    ],
+    "claim_text": "Tổng tài sản đạt 2.000 tỷ đồng.",
+    "expected_status": "verified",
+    "rationale": "Quy đổi tương đương 2.000 tỷ đồng = 2.000.000.000.000 đồng."
+  },
+  {
+    "case_id": "case_05",
+    "category": "unit_and_vn_format",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]}
+    ],
+    "claim_text": "Doanh thu thuần đạt 1.000 triệu đồng.",
+    "expected_status": "conflict",
+    "rationale": "Sai đơn vị: 1.000 triệu đồng khác hoàn toàn 1.000 tỷ đồng."
+  },
+  {
+    "case_id": "case_06",
+    "category": "unit_and_vn_format",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]}
+    ],
+    "claim_text": "Doanh thu thuần đạt 1.000.",
+    "expected_status": "ambiguous_unit",
+    "rationale": "Thiếu đơn vị tiền tệ."
+  },
+  {
+    "case_id": "case_07",
+    "category": "negative_and_loss",
+    "facts": [
+      {"fact_id": "f1", "metric": "cfo", "value": "-45.2", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["cf_1"]}
+    ],
+    "claim_text": "Lưu chuyển tiền thuần từ hoạt động kinh doanh ghi nhận (45,2) tỷ đồng.",
+    "expected_status": "verified",
+    "rationale": "Số âm trong ngoặc đơn (45,2) được chuẩn hóa thành -45.2."
+  },
+  {
+    "case_id": "case_08",
+    "category": "negative_and_loss",
+    "facts": [
+      {"fact_id": "f1", "metric": "cfo", "value": "-45.2", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["cf_1"]}
+    ],
+    "claim_text": "Lưu chuyển tiền thuần từ hoạt động kinh doanh đạt -45,2 tỷ đồng.",
+    "expected_status": "verified",
+    "rationale": "Số âm với dấu trừ -45,2 khớp với -45.2."
+  },
+  {
+    "case_id": "case_09",
+    "category": "negative_and_loss",
+    "facts": [
+      {"fact_id": "f1", "metric": "net_profit", "value": "-45.2", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_10"]}
+    ],
+    "claim_text": "Doanh nghiệp ghi nhận lỗ sau thuế 45,2 tỷ đồng.",
+    "expected_status": "verified",
+    "rationale": "Diễn đạt bằng chữ 'lỗ sau thuế 45,2 tỷ đồng' khớp với giá trị âm -45.2."
+  },
+  {
+    "case_id": "case_10",
+    "category": "negative_and_loss",
+    "facts": [
+      {"fact_id": "f1", "metric": "cfo", "value": "-50", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["cf_1"]}
+    ],
+    "claim_text": "Lưu chuyển tiền thuần từ hoạt động kinh doanh âm 50 tỷ đồng.",
+    "expected_status": "verified",
+    "rationale": "Diễn đạt bằng chữ 'âm 50 tỷ đồng' khớp với -50."
+  },
+  {
+    "case_id": "case_11",
+    "category": "negative_and_loss",
+    "facts": [
+      {"fact_id": "f1", "metric": "net_profit", "value": "-45.2", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_10"]}
+    ],
+    "claim_text": "Lợi nhuận sau thuế đạt 45,2 tỷ đồng.",
+    "expected_status": "conflict",
+    "rationale": "Đảo dấu âm thành dương: thực tế lỗ -45.2 nhưng viết thành lãi 45.2."
+  },
+  {
+    "case_id": "case_12",
+    "category": "negative_and_loss",
+    "facts": [
+      {"fact_id": "f1", "metric": "cfo", "value": "50", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["cf_1"]}
+    ],
+    "claim_text": "Lưu chuyển tiền thuần từ hoạt động kinh doanh âm 50 tỷ đồng.",
+    "expected_status": "conflict",
+    "rationale": "Đảo dấu dương thành âm: thực tế dương 50 nhưng viết thành âm 50."
+  },
+  {
+    "case_id": "case_13",
+    "category": "percent_and_pp",
+    "facts": [
+      {"fact_id": "f1", "metric": "gross_margin", "value": "25.0", "unit": "percent", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["calc_1"]}
+    ],
+    "claim_text": "Biên lợi nhuận gộp đạt 25,0%.",
+    "expected_status": "verified",
+    "rationale": "Biên lợi nhuận gộp 25,0% khớp chính xác."
+  },
+  {
+    "case_id": "case_14",
+    "category": "percent_and_pp",
+    "facts": [
+      {"fact_id": "f1", "metric": "net_margin", "value": "12.04", "unit": "percent", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["calc_2"]}
+    ],
+    "claim_text": "Biên lợi nhuận ròng đạt 12,0%.",
+    "expected_status": "verified",
+    "rationale": "Sai số làm tròn 0.04% nằm trong ngưỡng cho phép."
+  },
+  {
+    "case_id": "case_15",
+    "category": "percent_and_pp",
+    "facts": [
+      {"fact_id": "f1", "metric": "net_margin", "value": "12.0", "unit": "percent", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["calc_2"]}
+    ],
+    "claim_text": "Biên lợi nhuận ròng đạt 15,0%.",
+    "expected_status": "conflict",
+    "rationale": "Sai lệch 3.0% vượt quá ngưỡng sai số làm tròn."
+  },
+  {
+    "case_id": "case_16",
+    "category": "percent_and_pp",
+    "facts": [
+      {"fact_id": "f1", "metric": "net_margin", "value": "2.0", "unit": "percentage_point", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["calc_3"]}
+    ],
+    "claim_text": "Biên lợi nhuận ròng tăng 2,0 điểm phần trăm.",
+    "expected_status": "verified",
+    "rationale": "Nhận diện đúng đơn vị 'điểm phần trăm' (percentage_point)."
+  },
+  {
+    "case_id": "case_17",
+    "category": "percent_and_pp",
+    "facts": [
+      {"fact_id": "f1", "metric": "net_margin", "value": "2.0", "unit": "percentage_point", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["calc_3"]}
+    ],
+    "claim_text": "Biên lợi nhuận ròng tăng 2,0%.",
+    "expected_status": "conflict",
+    "rationale": "Nhầm lẫn giữa '%' (percent) và 'điểm phần trăm' (percentage_point)."
+  },
+  {
+    "case_id": "case_18",
+    "category": "percent_and_pp",
+    "facts": [
+      {"fact_id": "f1", "metric": "gross_margin", "value": "25.0", "unit": "percent", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["calc_1"]}
+    ],
+    "claim_text": "Biên lợi nhuận gộp đạt 25,0.",
+    "expected_status": "ambiguous_unit",
+    "rationale": "Thiếu ký hiệu % hoặc đơn vị."
+  },
+  {
+    "case_id": "case_19",
+    "category": "derived_calculations",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]},
+      {"fact_id": "f2", "metric": "revenue", "value": "800", "unit": "billion_VND", "period": "2024-Q4", "report_type": "consolidated", "evidence_ids": ["is_2"]},
+      {"fact_id": "f3", "metric": "revenue_yoy", "value": "25.0", "unit": "percent", "period": "2025-Q4", "report_type": "consolidated", "formula": "(1000 - 800) / 800 * 100"}
+    ],
+    "claim_text": "Tăng trưởng doanh thu thuần đạt 25,0%.",
+    "expected_status": "verified",
+    "rationale": "Khớp phép tính suy diễn YoY = 25.0%."
+  },
+  {
+    "case_id": "case_20",
+    "category": "derived_calculations",
+    "facts": [
+      {"fact_id": "f1", "metric": "net_profit", "value": "50", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_10"]},
+      {"fact_id": "f2", "metric": "net_profit", "value": "-100", "unit": "billion_VND", "period": "2024-Q4", "report_type": "consolidated", "evidence_ids": ["is_11"]},
+      {"fact_id": "f3", "metric": "net_profit_yoy", "value": "150.0", "unit": "percent", "period": "2025-Q4", "report_type": "consolidated", "formula": "(50 - (-100)) / |-100| * 100"}
+    ],
+    "claim_text": "Tăng trưởng lợi nhuận sau thuế đạt 150,0%.",
+    "expected_status": "verified",
+    "rationale": "Tính YoY khi cùng kỳ âm: (50 - (-100)) / 100 * 100 = 150.0%."
+  },
+  {
+    "case_id": "case_21",
+    "category": "derived_calculations",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]},
+      {"fact_id": "f2", "metric": "revenue", "value": "800", "unit": "billion_VND", "period": "2024-Q4", "report_type": "consolidated", "evidence_ids": ["is_2"]},
+      {"fact_id": "f3", "metric": "revenue_yoy", "value": "25.0", "unit": "percent", "period": "2025-Q4", "report_type": "consolidated", "formula": "(1000 - 800) / 800 * 100"}
+    ],
+    "claim_text": "Tăng trưởng doanh thu thuần đạt 35,0%.",
+    "expected_status": "conflict",
+    "rationale": "Tính sai % tăng trưởng YoY (35,0% thay vì 25,0%)."
+  },
+  {
+    "case_id": "case_22",
+    "category": "derived_calculations",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]},
+      {"fact_id": "f2", "metric": "gross_profit", "value": "250", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_3"]},
+      {"fact_id": "f3", "metric": "gross_margin", "value": "25.0", "unit": "percent", "period": "2025-Q4", "report_type": "consolidated", "formula": "250 / 1000 * 100"}
+    ],
+    "claim_text": "Biên lợi nhuận gộp đạt 25,0%.",
+    "expected_status": "verified",
+    "rationale": "Biên lợi nhuận gộp = 250 / 1000 * 100 = 25.0%."
+  },
+  {
+    "case_id": "case_23",
+    "category": "derived_calculations",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]},
+      {"fact_id": "f2", "metric": "gross_profit", "value": "250", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_3"]},
+      {"fact_id": "f3", "metric": "gross_margin", "value": "25.0", "unit": "percent", "period": "2025-Q4", "report_type": "consolidated", "formula": "250 / 1000 * 100"}
+    ],
+    "claim_text": "Biên lợi nhuận gộp đạt 30,0%.",
+    "expected_status": "conflict",
+    "rationale": "Tính sai biên lợi nhuận gộp (30,0% thay vì 25,0%)."
+  },
+  {
+    "case_id": "case_24",
+    "category": "derived_calculations",
+    "facts": [
+      {"fact_id": "f1", "metric": "total_debt", "value": "2300", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "formula": "1200 + 1100"}
+    ],
+    "claim_text": "Tổng nợ vay đạt 2.300 tỷ đồng.",
+    "expected_status": "verified",
+    "rationale": "Tổng nợ vay suy diễn từ nợ ngắn hạn + dài hạn khớp."
+  },
+  {
+    "case_id": "case_25",
+    "category": "context_traps_and_edge_cases",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]}
+    ],
+    "claim_text": "Tổng tài sản đạt 1.000 tỷ đồng.",
+    "expected_status": "unsupported",
+    "rationale": "Trùng con số 1.000 tỷ nhưng khác chỉ tiêu (Doanh thu vs Tổng tài sản)."
+  },
+  {
+    "case_id": "case_26",
+    "category": "context_traps_and_edge_cases",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q1", "report_type": "consolidated", "evidence_ids": ["is_1"]}
+    ],
+    "claim_text": "Trong Quý 1/2024, doanh thu thuần đạt 1.000 tỷ đồng.",
+    "expected_status": "wrong_period",
+    "rationale": "Trùng con số và chỉ tiêu nhưng lệch kỳ (2024-Q1 vs 2025-Q1)."
+  },
+  {
+    "case_id": "case_27",
+    "category": "context_traps_and_edge_cases",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-FY", "report_type": "consolidated", "evidence_ids": ["is_1"]}
+    ],
+    "claim_text": "Cả năm 2025, doanh thu thuần đạt 1.000 tỷ đồng.",
+    "expected_status": "verified",
+    "rationale": "Chuẩn hóa đúng kỳ cả năm 2025 -> 2025-FY."
+  },
+  {
+    "case_id": "case_28",
+    "category": "context_traps_and_edge_cases",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]}
+    ],
+    "claim_text": "Hàng tồn kho cuối kỳ đạt 500 tỷ đồng.",
+    "expected_status": "unsupported",
+    "rationale": "Chỉ tiêu không có trong danh sách fact nguồn."
+  },
+  {
+    "case_id": "case_29",
+    "category": "context_traps_and_edge_cases",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]}
+    ],
+    "claim_text": "Doanh thu thuần đạt 1.0O0 tỷ đồng.",
+    "expected_status": "ambiguous_unit",
+    "rationale": "Nhiễu OCR '1.0O0' không crash, tách số bị ngắt trước đơn vị nên trả về ambiguous_unit."
+  },
+  {
+    "case_id": "case_30",
+    "category": "context_traps_and_edge_cases",
+    "facts": [
+      {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4", "report_type": "consolidated", "evidence_ids": ["is_1"]}
+    ],
+    "claim_text": "Doanh thu thuần tăng trưởng ổn định.",
+    "expected_status": "no_claims",
+    "rationale": "Văn bản không chứa số liệu, trích xuất claim trả về rỗng và không crash."
+  }
+]
