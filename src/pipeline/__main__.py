@@ -1,0 +1,89 @@
+"""CLI entry point: `python -m src.pipeline (--demo | --input <doc.json>) [--output-dir <dir>]`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .runner import (
+    PipelineConfig,
+    build_golden_demo_document,
+    load_document_json,
+    run_pipeline,
+)
+
+
+def _configure_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    _configure_utf8_stdio()
+    parser = argparse.ArgumentParser(
+        prog="python -m src.pipeline",
+        description="Run BTL_NLP- end-to-end financial summarization & verification pipeline.",
+    )
+    src_group = parser.add_mutually_exclusive_group(required=True)
+    src_group.add_argument("--demo", action="store_true", help="Run on built-in golden sample.")
+    src_group.add_argument("--input", type=Path, help="Path to a DocumentRecordV1 JSON file.")
+    parser.add_argument(
+        "--extractor",
+        default="lead-k",
+        choices=["lead-k", "textrank"],
+        help="Extractor method (default: lead-k).",
+    )
+    parser.add_argument("--top-k", type=int, default=8)
+    parser.add_argument("--token-budget", type=int, default=300)
+    parser.add_argument("--reference-period", default=None)
+    parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument(
+        "--strict-verified",
+        action="store_true",
+        help="Return exit code 2 if final overall_status is REJECTED.",
+    )
+    args = parser.parse_args(argv)
+
+    document = build_golden_demo_document() if args.demo else load_document_json(args.input)
+    ref_period = args.reference_period
+    if ref_period is None and args.demo:
+        ref_period = "2025-FY"
+    config = PipelineConfig(
+        extractor_method=args.extractor,
+        top_k=args.top_k,
+        token_budget=args.token_budget,
+        reference_period=ref_period,
+    )
+    result = run_pipeline(document, config=config)
+
+    if args.output_dir is not None:
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        (args.output_dir / "verified_summary.json").write_text(
+            json.dumps(result.to_dict(), indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        (args.output_dir / "summary.md").write_text(result.markdown_summary, encoding="utf-8")
+
+    print(
+        json.dumps(
+            {
+                "document_id": result.document_id,
+                "overall_status": result.overall_status,
+                "retries_used": result.retries_used,
+                "run_id": result.audit["run_id"],
+                "claims_checked": len(result.verified_summary.get("claim_results", [])),
+            },
+            ensure_ascii=False,
+        )
+    )
+    if args.strict_verified and result.overall_status != "VERIFIED":
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
