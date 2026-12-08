@@ -94,6 +94,11 @@ def test_sentence_boundaries():
 def test_tables_and_candidates(record):
     table = record["tables"][0]
     cells = table["cells"]
+    header_year = next(c for c in cells if c["row_index"] == 0 and c["column_index"] == 1)
+    assert header_year["raw_text"] == "2024"
+    assert header_year["parsing_status"] == "header"
+    assert header_year["normalized_value"] is None
+    assert header_year["scale_factor"] == "1"
     cell = next(c for c in cells if c["row_index"] == 1 and c["column_index"] == 1)
     assert cell["normalized_value"] == "1234560000.00"
     assert cell["period"] == "2024"

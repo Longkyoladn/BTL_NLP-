@@ -16,12 +16,29 @@ def structure_table(
     if not isinstance(rows, list) or any(not isinstance(row, list) for row in rows):
         raise ValueError("Table rows must be arrays")
     headers = raw.get("headers") or (rows[0] if rows else [])
+    has_header_row = bool(rows) and bool(raw.get("has_header", True)) and (
+        not raw.get("headers") or raw.get("headers") == rows[0]
+    )
     cells = []
     for r, row in enumerate(rows):
+        is_header_row = has_header_row and r == 0
         for c, value in enumerate(row):
             if value is not None and not isinstance(value, str):
                 raise ValueError("Raw cell values must be strings or null")
             cell_raw = value or ""
+            if is_header_row:
+                number_fields: dict[str, Any] = {
+                    "raw_value": cell_raw,
+                    "raw_unit": raw.get("unit_raw"),
+                    "normalized_value": None,
+                    "scale_factor": "1",
+                    "normalized_unit": None,
+                    "currency": None,
+                    "parsing_status": "header",
+                    "warnings": [],
+                }
+            else:
+                number_fields = normalize_number(cell_raw, raw.get("unit_raw"), locale)
             cell = {
                 "cell_id": f"{table_id}-r{r}-c{c}",
                 "table_id": table_id,
@@ -36,7 +53,7 @@ def structure_table(
                 "period": (raw.get("column_periods") or {}).get(str(c)),
                 "bbox": (raw.get("cell_bboxes") or {}).get(f"{r}:{c}"),
                 "source_span": None,
-                **normalize_number(cell_raw, raw.get("unit_raw"), locale),
+                **number_fields,
             }
             cells.append(cell)
     return {

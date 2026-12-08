@@ -25,7 +25,7 @@ class DocumentTests(unittest.TestCase):
     def test_original_fixture_is_synthetic_and_compatible(self):
         self.assertEqual(
             hashlib.sha256(FIXTURE.read_bytes()).hexdigest(),
-            "cf32c65d0227d737fc9025416daac8f70b59b410e823f8f3f62c46f00cf33640",
+            "6875a57b801ae3e66bf84cd3a56528f8510e4b86fba2269e602bfc8f7e506dc6",
         )
         self.assertTrue(self.record["metadata"]["synthetic"])
         self.assertEqual(self.record["annotation_status"], "unlabeled")
