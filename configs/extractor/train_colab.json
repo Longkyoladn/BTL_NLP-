@@ -1,0 +1,13 @@
+{
+  "device": "cuda",
+  "precision": "fp16",
+  "learning_rate": 0.001,
+  "batch_size": 4,
+  "epochs": 10,
+  "seed": 42,
+  "gradient_clip": 1.0,
+  "accumulation_steps": 4,
+  "window_size": 128,
+  "overlap": 32,
+  "max_tokens": 128
+}

@@ -1,0 +1,9 @@
+{
+  "device": "cpu",
+  "epochs": 2,
+  "embedding_dim": 32,
+  "hidden_size": 16,
+  "window_size": 4,
+  "overlap": 2,
+  "max_tokens": 16
+}
