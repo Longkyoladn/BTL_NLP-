@@ -1,0 +1,43 @@
+"""Shared versioned V1 contracts and cross-module adapters for BTL_NLP-."""
+
+from .contracts import (
+    CONTRACT_STATUS,
+    SCHEMA_VERSION,
+    DocumentRecordV1Contract,
+    EvidenceBundleV1Contract,
+    EvidenceSentenceV1,
+    FactItemV1,
+    ReportScope,
+    ReportTypeV1,
+    RunAuditMetadataV1,
+    SummaryDraftV1Contract,
+    UnitTypeV1,
+    VerifiedSummaryV1Contract,
+    adapt_tv1_fact_to_v1,
+    compute_run_id,
+    normalize_report_scope,
+    normalize_unit_v1,
+    select_bundle_facts,
+    to_verifier_fact_dict,
+)
+
+__all__ = [
+    "CONTRACT_STATUS",
+    "SCHEMA_VERSION",
+    "DocumentRecordV1Contract",
+    "EvidenceBundleV1Contract",
+    "EvidenceSentenceV1",
+    "FactItemV1",
+    "ReportScope",
+    "ReportTypeV1",
+    "RunAuditMetadataV1",
+    "SummaryDraftV1Contract",
+    "UnitTypeV1",
+    "VerifiedSummaryV1Contract",
+    "adapt_tv1_fact_to_v1",
+    "compute_run_id",
+    "normalize_report_scope",
+    "normalize_unit_v1",
+    "select_bundle_facts",
+    "to_verifier_fact_dict",
+]

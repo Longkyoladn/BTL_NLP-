@@ -1,0 +1,29 @@
+{
+  "fixture_type": "synthetic_not_a_real_financial_report",
+  "pages": [
+    {
+      "page": 1,
+      "raw_text": "BÁO CÁO KẾT QUẢ HOẠT ĐỘNG KINH DOANH\nDoanh thu 1.234,56 triệu đồng. Lợi nhuận tăng 12,5%.\n\nNgày 31/12/2024 tại TP. Hà Nội.",
+      "page_provenance": "synthetic_fixture",
+      "extraction_method": "imported_structured",
+      "tables": [
+        {
+          "table_title": "Synthetic unit test table",
+          "headers": ["Chỉ tiêu", "2024", "2023"],
+          "rows": [["Chỉ tiêu", "2024", "2023"], ["Doanh thu thuần", "1.234,56", "1.000,00"], ["Lợi nhuận", "(2,5)", "-"]],
+          "unit_raw": "triệu đồng",
+          "column_periods": {"1": "2024", "2": "2023"},
+          "bbox": [10, 100, 400, 200],
+          "cell_bboxes": {"1:1": [200, 120, 300, 140]}
+        }
+      ]
+    },
+    {
+      "page": 2,
+      "raw_text": "BÁO CÁO LƯU CHUYỂN TIỀN TỆ\nDòng tiền âm (1.000) đồng. Đây là dữ liệu tổng hợp cho kiểm thử, không phải báo cáo thật.",
+      "page_provenance": "synthetic_fixture",
+      "extraction_method": "imported_structured",
+      "tables": []
+    }
+  ]
+}

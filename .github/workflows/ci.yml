@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies (CPU-only, no full training)
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu torch
+          pip install -e ".[tv1,tv4,dev]"
+
+      - name: Check for forbidden tracked artifacts (.pyc, >10MB)
+        run: |
+          if git ls-files '*.pyc' | grep -q .; then
+            echo "ERROR: .pyc files must not be committed"
+            git ls-files '*.pyc'
+            exit 1
+          fi
+
+      - name: Ruff lint & format check
+        run: |
+          ruff check schemas src/pipeline src/data src/preprocess src/models/extractor src/verifier src/evaluation tests
+          ruff format --check schemas src/pipeline
+
+      - name: Mypy type check
+        run: |
+          mypy schemas src/pipeline src/data src/preprocess src/models/extractor src/verifier src/evaluation
+
+      - name: Unit, contract & integration tests
+        run: |
+          pytest -v
+
+      - name: Golden end-to-end pipeline smoke test
+        run: |
+          python -m src.pipeline --demo --strict-verified

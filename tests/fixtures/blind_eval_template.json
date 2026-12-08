@@ -1,0 +1,41 @@
+{
+  "evaluator_id": "TV4_or_Reviewer_Name",
+  "evaluation_date": "2026-12-05",
+  "mapping_key_note": "TV4 giữ riêng bảng ánh xạ System_A/B/C -> tên mô hình thực, chỉ giải mã sau khi chấm xong.",
+  "mapping_key": {
+    "TEST_REPORT_01": {
+      "System_A": "Baseline + BARTpho",
+      "System_B": "Full Pipeline (with Verifier)",
+      "System_C": "BiLSTM + BARTpho (no Verifier)"
+    }
+  },
+  "scores": [
+    {
+      "report_id": "TEST_REPORT_01",
+      "blind_id": "System_A",
+      "factuality": 0,
+      "completeness": 0,
+      "coherence": 0,
+      "analytical_utility": 0,
+      "notes": ""
+    },
+    {
+      "report_id": "TEST_REPORT_01",
+      "blind_id": "System_B",
+      "factuality": 0,
+      "completeness": 0,
+      "coherence": 0,
+      "analytical_utility": 0,
+      "notes": ""
+    },
+    {
+      "report_id": "TEST_REPORT_01",
+      "blind_id": "System_C",
+      "factuality": 0,
+      "completeness": 0,
+      "coherence": 0,
+      "analytical_utility": 0,
+      "notes": ""
+    }
+  ]
+}
