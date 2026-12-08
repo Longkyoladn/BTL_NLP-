@@ -36,6 +36,8 @@ Thumbs.db
 data/raw/
 data/processed/
 data/interim/
+data/tv1-local/
+data/corpus-24/
 artifacts/
 checkpoints/
 runs/
