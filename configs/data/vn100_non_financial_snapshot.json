@@ -1,0 +1,32 @@
+{
+  "snapshot_id": "hose-vn100-non-financial-2020-2025-v1",
+  "exchange": "HOSE",
+  "index_group": "VN100",
+  "sector_type": "non_financial",
+  "effective_from": "2020-01-01",
+  "effective_to": "2025-12-31",
+  "source_url": "https://www.hsx.vn/Modules/Listed/Web/SymbolList",
+  "notes": "9 non-financial HOSE VN30/VN100 constituents available in pinned ViFinQA/TiniX annual consolidated text corpus; banks/insurers/securities excluded per §2.2.",
+  "company_ids": [
+    "FPT",
+    "GAS",
+    "HPG",
+    "MSN",
+    "MWG",
+    "PLX",
+    "PNJ",
+    "VIC",
+    "VNM"
+  ],
+  "sectors": {
+    "FPT": "Information Technology",
+    "GAS": "Utilities / Oil & Gas",
+    "HPG": "Materials / Steel",
+    "MSN": "Consumer Staples / Retail",
+    "MWG": "Consumer Discretionary / Retail",
+    "PLX": "Energy / Petroleum Distribution",
+    "PNJ": "Consumer Discretionary / Jewelry Retail",
+    "VIC": "Real Estate & Industrials",
+    "VNM": "Consumer Staples / Dairy"
+  }
+}
