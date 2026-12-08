@@ -121,7 +121,7 @@ def normalize_period(text: str, reference_period: Optional[str] = None) -> Optio
 
     lowered = text.lower()
 
-    if "cùng kỳ" in lowered and reference_period:
+    if "cùng kỳ" in lowered and "so với cùng kỳ" not in lowered and reference_period:
         match_ref = re.match(r"^(\d{4})-(Q[1-4]|FY)$", reference_period)
         if match_ref:
             prev_year = int(match_ref.group(1)) - 1

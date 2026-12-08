@@ -48,6 +48,7 @@ def test_evaluate_generator_compliance_and_rouge() -> None:
     assert res["rouge1"] == 0.5
     assert res["rougeL"] == 0.5
     assert res["bertscore_f1"] > 0.0
+    assert res["bertscore_mode"] in {"bert_score", "rouge1_fallback"}
 
 
 def test_evaluate_verifier_and_confusion_matrix() -> None:

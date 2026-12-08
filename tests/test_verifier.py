@@ -325,3 +325,97 @@ def test_edge_cases_no_crash(sample_facts: list[FactItem]) -> None:
 def test_values_match_zero_vs_negative_no_name_error() -> None:
     assert values_match(Decimal("0"), UnitType.VND, Decimal("-5"), UnitType.VND) is False
     assert values_match(Decimal("0"), UnitType.VND, Decimal("0"), UnitType.VND) is True
+
+
+def test_multi_number_sentence_verifies_all_numbers_and_catches_second_conflict(
+    sample_facts: list[FactItem],
+) -> None:
+    facts = sample_facts + [
+        FactItem(
+            fact_id="f_np_cur",
+            metric="net_profit",
+            value="120",
+            unit=UnitType.BILLION_VND,
+            period="2025-Q3",
+            report_type=ReportType.CONSOLIDATED,
+            evidence_ids=["tbl_is_r10_c1"],
+        )
+    ]
+
+    # Both numbers valid in a single sentence
+    draft_ok = _make_valid_draft(
+        business="Doanh thu thuần đạt 1.000 tỷ đồng, lợi nhuận sau thuế đạt 120 tỷ đồng.",
+        financial="Tổng tài sản đạt 5.200 tỷ đồng.",
+        risks="Lưu chuyển tiền thuần từ hoạt động kinh doanh âm 50 tỷ đồng.",
+    )
+    res_ok = verify_summary(draft_ok, facts, reference_period="2025-Q3")
+    assert res_ok.overall_status == OverallStatus.VERIFIED
+    assert len(res_ok.claim_results) == 4
+    assert all(r.status == VerificationStatus.VERIFIED for r in res_ok.claim_results)
+
+    # First number valid, second number hallucinated -> must NOT be skipped
+    draft_bad = _make_valid_draft(
+        business="Doanh thu thuần đạt 1.000 tỷ đồng, lợi nhuận sau thuế đạt 999 tỷ đồng.",
+        financial="Tổng tài sản đạt 5.200 tỷ đồng.",
+        risks="Lưu chuyển tiền thuần từ hoạt động kinh doanh âm 50 tỷ đồng.",
+    )
+    res_bad = verify_summary(draft_bad, facts, reference_period="2025-Q3")
+    assert res_bad.overall_status == OverallStatus.REJECTED
+    assert res_bad.claim_results[0].status == VerificationStatus.VERIFIED
+    assert res_bad.claim_results[1].status == VerificationStatus.CONFLICT
+
+
+def test_computed_yoy_from_base_facts_without_precomputed_yoy(
+    sample_facts: list[FactItem],
+) -> None:
+    # sample_facts has revenue 2025-Q3=1000 and 2024-Q3=800 -> YoY = 25%
+    draft_ok = _make_valid_draft(
+        business="Doanh thu thuần đạt 1.000 tỷ đồng, tăng 25% so với cùng kỳ.",
+        financial="Tổng tài sản đạt 5.200 tỷ đồng.",
+        risks="Lưu chuyển tiền thuần từ hoạt động kinh doanh âm 50 tỷ đồng.",
+    )
+    res_ok = verify_summary(draft_ok, sample_facts, reference_period="2025-Q3")
+    assert res_ok.overall_status == OverallStatus.VERIFIED
+    yoy_res = res_ok.claim_results[1]
+    assert yoy_res.extracted_metric == "revenue_yoy"
+    assert yoy_res.status == VerificationStatus.VERIFIED
+    assert set(yoy_res.matched_fact_ids) == {"f_rev_cur", "f_rev_prev"}
+
+    # Wrong YoY percentage -> CONFLICT against computed 25%
+    draft_wrong_yoy = _make_valid_draft(
+        business="Doanh thu thuần đạt 1.000 tỷ đồng, tăng 50% so với cùng kỳ.",
+        financial="Tổng tài sản đạt 5.200 tỷ đồng.",
+        risks="Lưu chuyển tiền thuần từ hoạt động kinh doanh âm 50 tỷ đồng.",
+    )
+    res_wrong = verify_summary(draft_wrong_yoy, sample_facts, reference_period="2025-Q3")
+    assert res_wrong.overall_status == OverallStatus.REJECTED
+    assert res_wrong.claim_results[1].status == VerificationStatus.CONFLICT
+
+
+def test_computed_yoy_blocks_cross_scope_consolidated_vs_separate() -> None:
+    mixed_scope_facts = [
+        FactItem(
+            fact_id="f_cur",
+            metric="revenue",
+            value="1000",
+            unit=UnitType.BILLION_VND,
+            period="2025-Q3",
+            report_type=ReportType.CONSOLIDATED,
+        ),
+        FactItem(
+            fact_id="f_prev_sep",
+            metric="revenue",
+            value="800",
+            unit=UnitType.BILLION_VND,
+            period="2024-Q3",
+            report_type=ReportType.SEPARATE,
+        ),
+    ]
+    draft = _make_valid_draft(
+        business="Tăng trưởng doanh thu thuần đạt 25%.",
+        financial="Tình hình tài chính duy trì ổn định trong kỳ báo cáo.",
+        risks="Không có biến động bất thường ngoài thuyết minh.",
+    )
+    res = verify_summary(draft, mixed_scope_facts, reference_period="2025-Q3")
+    assert res.overall_status == OverallStatus.REJECTED
+    assert res.claim_results[0].status == VerificationStatus.UNSUPPORTED

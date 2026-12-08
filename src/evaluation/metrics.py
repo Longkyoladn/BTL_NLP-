@@ -104,8 +104,8 @@ def _check_format_compliance(summary_dict: dict[str, Any]) -> bool:
 def evaluate_generator(
     predictions: list[dict[str, Any]],
     references: list[str],
-) -> dict[str, float]:
-    """Evaluate Generator format compliance, ROUGE-1/2/L, and BERTScore (with safe fallback)."""
+) -> dict[str, Any]:
+    """Evaluate Generator format compliance, ROUGE-1/2/L, and BERTScore (with explicit mode)."""
     if not predictions or len(predictions) != len(references):
         return {
             "format_compliance_rate": 0.0,
@@ -113,6 +113,7 @@ def evaluate_generator(
             "rouge2": 0.0,
             "rougeL": 0.0,
             "bertscore_f1": 0.0,
+            "bertscore_mode": "empty",
         }
 
     compliant = sum(1 for p in predictions if _check_format_compliance(p))
@@ -131,8 +132,9 @@ def evaluate_generator(
         r2_scores.append(_rouge_n_f1(pt, rt, 2))
         rl_scores.append(_rouge_l_f1(pt, rt))
 
-    # Optional heavy BERTScore with pure-Python token-overlap fallback
+    # Optional heavy BERTScore with explicit fallback mode so reports never mislabel ROUGE-1
     bert_f1 = 0.0
+    bertscore_mode = "bert_score"
     try:
         from bert_score import score as bert_score_fn  # type: ignore[import-not-found]
 
@@ -140,6 +142,7 @@ def evaluate_generator(
         bert_f1 = float(f1_tensor.mean().item())
     except Exception:
         bert_f1 = sum(r1_scores) / len(r1_scores)
+        bertscore_mode = "rouge1_fallback"
 
     return {
         "format_compliance_rate": round(compliance_rate, 4),
@@ -147,6 +150,7 @@ def evaluate_generator(
         "rouge2": round(sum(r2_scores) / len(r2_scores), 4),
         "rougeL": round(sum(rl_scores) / len(rl_scores), 4),
         "bertscore_f1": round(bert_f1, 4),
+        "bertscore_mode": bertscore_mode,
     }
 
 
