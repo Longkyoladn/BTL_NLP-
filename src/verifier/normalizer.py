@@ -103,7 +103,7 @@ def values_match(
     else:
         v1 = val1
 
-    if (v1 < 0) != (val2 < 0) and not (v1 == 0 and v2 == 0):
+    if (v1 < 0) != (val2 < 0) and not (v1 == 0 and val2 == 0):
         return False
 
     diff = abs(v1 - val2)

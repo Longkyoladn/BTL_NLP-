@@ -106,11 +106,7 @@ def default_mock_generator(
     period = evidence_bundle.get("period_end") or "kỳ báo cáo"
 
     revenue_fact = next(
-        (
-            f
-            for f in facts
-            if str(f.get("metric", "")).lower() in {"revenue", "doanh thu thuần"}
-        ),
+        (f for f in facts if str(f.get("metric", "")).lower() in {"revenue", "doanh thu thuần"}),
         None,
     )
     if revenue_fact:
@@ -346,9 +342,7 @@ def run_pipeline(
         if verified_dict.get("overall_status") == "VERIFIED":
             break
         failed_claims = [
-            c
-            for c in verified_dict.get("claim_results", [])
-            if c.get("status") != "verified"
+            c for c in verified_dict.get("claim_results", []) if c.get("status") != "verified"
         ]
         if attempt < cfg.max_retries and failed_claims:
             retries_used += 1

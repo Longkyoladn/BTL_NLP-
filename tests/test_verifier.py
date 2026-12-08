@@ -320,3 +320,8 @@ def test_edge_cases_no_crash(sample_facts: list[FactItem]) -> None:
 
     # Empty string in extract_numerical_claims
     assert extract_numerical_claims(draft_no_nums) == []
+
+
+def test_values_match_zero_vs_negative_no_name_error() -> None:
+    assert values_match(Decimal("0"), UnitType.VND, Decimal("-5"), UnitType.VND) is False
+    assert values_match(Decimal("0"), UnitType.VND, Decimal("0"), UnitType.VND) is True

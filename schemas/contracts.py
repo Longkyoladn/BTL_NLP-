@@ -394,9 +394,7 @@ class RunAuditMetadataV1(BaseModel):
     """Audit metadata required by §4.3 & §9.2 for every reproducible run."""
 
     run_id: str
-    timestamp_utc: str = Field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat()
-    )
+    timestamp_utc: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     code_commit: str = "unknown"
     data_version: str = "unknown"
     model_version: str = "mock"

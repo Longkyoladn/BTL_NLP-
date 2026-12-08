@@ -7,7 +7,7 @@ name = "btl-nlp-vn-fin-summarizer"
 version = "0.1.0"
 description = "Vietnamese Financial Report Summarization (BiLSTM-Attention + BARTpho + Numerical Verifier)"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.0,<3.0",
 ]
@@ -40,13 +40,13 @@ include = ["schemas*", "src*"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 ignore_missing_imports = true
 namespace_packages = true
 explicit_package_bases = true
