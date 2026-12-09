@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+from src.models.generator import GenerationError
+
 from .runner import (
     PipelineConfig,
     build_golden_demo_document,
@@ -41,12 +43,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--token-budget", type=int, default=300)
     parser.add_argument("--reference-period", default=None)
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--generator", choices=["mock", "bartpho"], default="mock")
+    parser.add_argument(
+        "--generator-config", type=Path, help="TV3 JSON config (model/checkpoint and decoding)."
+    )
     parser.add_argument(
         "--strict-verified",
         action="store_true",
         help="Return exit code 2 if final overall_status is REJECTED.",
     )
     args = parser.parse_args(argv)
+    if args.generator_config is not None and args.generator != "bartpho":
+        parser.error("--generator-config requires --generator bartpho")
 
     document = build_golden_demo_document() if args.demo else load_document_json(args.input)
     ref_period = args.reference_period
@@ -57,8 +65,20 @@ def main(argv: list[str] | None = None) -> int:
         top_k=args.top_k,
         token_budget=args.token_budget,
         reference_period=ref_period,
+        generator_backend=args.generator,
+        generator_config=str(args.generator_config) if args.generator_config is not None else None,
     )
-    result = run_pipeline(document, config=config)
+    try:
+        result = run_pipeline(document, config=config)
+    except GenerationError as exc:
+        payload = exc.to_dict()
+        if args.output_dir is not None:
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+            (args.output_dir / "generation_error.json").write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        print(json.dumps(payload, ensure_ascii=False), file=sys.stderr)
+        return 1
 
     if args.output_dir is not None:
         args.output_dir.mkdir(parents=True, exist_ok=True)

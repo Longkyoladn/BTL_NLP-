@@ -1,0 +1,11 @@
+{
+  "model_name_or_path": "vinai/bartpho-syllable",
+  "device": "cpu",
+  "local_files_only": false,
+  "max_input_tokens": 1024,
+  "max_new_tokens": 640,
+  "min_new_tokens": 0,
+  "num_beams": 1,
+  "no_repeat_ngram_size": 3,
+  "repetition_penalty": 1.0
+}

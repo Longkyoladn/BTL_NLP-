@@ -10,6 +10,7 @@
 - [Hướng dẫn chấm mù đánh giá người (TV4)](docs/BLIND_HUMAN_EVAL_GUIDE.md)
 - [Tài liệu TV1 — Dữ liệu & Tiền xử lý](docs/tv1/README.md)
 - [Tài liệu TV2 — BiLSTM-Attention Extractor](docs/tv2/README.md)
+- [Tài liệu TV3 — BARTpho cơ bản và tích hợp](docs/tv3/README.md)
 
 ## Chạy nhanh
 
@@ -20,3 +21,8 @@ pytest
 # Chạy pipeline end-to-end trên golden sample
 python -m src.pipeline --demo --strict-verified
 ```
+
+Pipeline mặc định dùng generator mock để kiểm tra tích hợp trên CPU. TV3 đã có bộ đọc
+dữ liệu export, chuẩn bị đầu vào theo tokenizer và adapter inference BARTpho; xem tài liệu
+TV3 để chạy `--generator bartpho`. Checkpoint mặc định là bản pretrained, chưa fine-tune
+trên báo cáo tài chính của nhóm.
