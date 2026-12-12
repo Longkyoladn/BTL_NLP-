@@ -1,4 +1,4 @@
-"""End-to-end integration tests for src/pipeline (TV1 -> TV2 -> Mock TV3 -> TV4)."""
+"""End-to-end integration tests for src/pipeline (TV1 -> TV2 -> Generator -> TV4)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from src.pipeline.__main__ import main as pipeline_cli_main
 from src.pipeline.runner import (
     PipelineConfig,
     build_golden_demo_document,
@@ -46,7 +47,6 @@ def test_pipeline_retries_once_on_hallucinated_number_then_verifies():
         calls["n"] += 1
         draft = default_mock_generator(bundle, feedback)
         if calls["n"] == 1:
-            # First attempt hallucinates wrong revenue (9999 instead of 1000)
             draft["business_results"] = (
                 "Doanh thu thuần năm 2025 đạt 9.999 tỷ đồng. "
                 "Các chỉ tiêu doanh thu và kết quả kinh doanh được tổng hợp từ nguồn."
@@ -61,6 +61,54 @@ def test_pipeline_retries_once_on_hallucinated_number_then_verifies():
     assert calls["n"] == 2
     assert result.retries_used == 1
     assert result.overall_status == "VERIFIED"
+
+
+def test_pipeline_rejects_after_exhausting_retry():
+    doc = build_golden_demo_document()
+    calls = {"n": 0}
+
+    def always_hallucinating_generator(bundle, feedback):
+        calls["n"] += 1
+        draft = default_mock_generator(bundle, feedback)
+        draft["business_results"] = (
+            "Doanh thu thuần năm 2025 đạt 9.999 tỷ đồng. "
+            "Các chỉ tiêu doanh thu và kết quả kinh doanh được tổng hợp từ nguồn."
+        )
+        return draft
+
+    result = run_pipeline(
+        doc,
+        config=PipelineConfig(max_retries=1, reference_period="2025-FY"),
+        generator=always_hallucinating_generator,
+    )
+    assert calls["n"] == 2
+    assert result.retries_used == 1
+    assert result.overall_status == "REJECTED"
+
+
+def test_pipeline_supports_textrank_and_deterministic_run_id():
+    doc = build_golden_demo_document()
+    cfg_tr = PipelineConfig(extractor_method="textrank", reference_period="2025-FY")
+    res_1 = run_pipeline(doc, config=cfg_tr)
+    res_2 = run_pipeline(doc, config=cfg_tr)
+
+    assert res_1.overall_status == "VERIFIED"
+    assert res_1.audit["run_id"] == res_2.audit["run_id"]
+
+    res_lead = run_pipeline(
+        doc, config=PipelineConfig(extractor_method="lead-k", reference_period="2025-FY")
+    )
+    assert res_lead.audit["run_id"] != res_1.audit["run_id"]
+
+
+def test_pipeline_handles_no_evidence_gracefully():
+    doc = build_golden_demo_document()
+    result = run_pipeline(
+        doc,
+        config=PipelineConfig(token_budget=1, reference_period="2025-FY"),
+    )
+    assert result.evidence_bundle["status"] == "NO_EVIDENCE"
+    assert "EXTRACTOR_NO_EVIDENCE" in result.warnings
 
 
 def test_pipeline_cli_demo_writes_artifacts(tmp_path: Path):
@@ -84,3 +132,34 @@ def test_pipeline_cli_demo_writes_artifacts(tmp_path: Path):
     assert payload["overall_status"] == "VERIFIED"
     assert (tmp_path / "verified_summary.json").is_file()
     assert (tmp_path / "summary.md").is_file()
+
+
+def test_pipeline_cli_strict_verified_exits_2_on_rejected(tmp_path: Path, monkeypatch, capsys):
+    doc = build_golden_demo_document()
+    doc_path = tmp_path / "demo_doc.json"
+    doc_path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+    def bad_generator(bundle, feedback):
+        draft = default_mock_generator(bundle, feedback)
+        draft["business_results"] = (
+            "Doanh thu thuần năm 2025 đạt 9.999 tỷ đồng. "
+            "Các chỉ tiêu doanh thu và kết quả kinh doanh được tổng hợp từ nguồn."
+        )
+        return draft
+
+    monkeypatch.setattr("src.pipeline.runner.default_mock_generator", bad_generator)
+
+    exit_code = pipeline_cli_main(
+        [
+            "--input",
+            str(doc_path),
+            "--reference-period",
+            "2025-FY",
+            "--strict-verified",
+        ]
+    )
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert exit_code == 2
+    assert payload["overall_status"] == "REJECTED"
+    assert payload["retries_used"] == 1
