@@ -2,19 +2,19 @@
 
 **Dự án:** Tóm tắt báo cáo tài chính tiếng Việt  
 **Phụ trách:** Verification & Evaluation Engineer (TV4)  
-**Phạm vi:** Tập Test (4 báo cáo tài chính độc lập)
+**Phạm vi (v2):** Tập Gold Test đóng băng (30–50 báo cáo tài chính độc lập theo doanh nghiệp, tối thiểu 30 mẫu)
 
 ---
 
 ## 1. Quy trình mã hóa ẩn danh (Blind Review)
 
-Để loại bỏ thiên kiến (bias) khi so sánh giữa các phiên bản mô hình:
-1. **3 hệ thống được so sánh:**
-   - `Baseline + BARTpho`
-   - `BiLSTM + BARTpho` (chưa có Verifier)
-   - `Full Pipeline` (BiLSTM + BARTpho + Verifier TV4)
+Để loại bỏ thiên kiến (bias) khi so sánh giữa các phiên bản mô hình trong ma trận thực nghiệm v2 ([KE_HOACH_THUC_NGHIEM_V2.md](KE_HOACH_THUC_NGHIEM_V2.md)):
+1. **3 hệ thống tiêu biểu được so sánh mù:**
+   - **M1 / M2** (`Baseline Extractor + BARTpho`)
+   - **M3b** (`BiLSTM-Attention + Structural Features + BARTpho`, chưa có Verifier)
+   - **M4** (`Full Pipeline`: `BiLSTM-Attention + BARTpho + Numerical Verifier & 1-Retry`)
 2. **Mã hóa ngẫu nhiên theo từng báo cáo:** Với mỗi báo cáo (`report_id`), TV4 xáo trộn ngẫu nhiên thứ tự 3 bản tóm tắt và gán nhãn ẩn danh `System_A`, `System_B`, `System_C`.
-3. **Bảo mật khóa giải mã (`mapping_key`):** Bảng ánh xạ `System_A/B/C -> tên mô hình thực` chỉ do TV4 lưu giữ riêng trong file khóa và chỉ được giải mã sau khi tất cả người chấm đã nộp phiếu điểm hoàn chỉnh.
+3. **Bảo mật khóa giải mã (`mapping_key`):** Bảng ánh xạ `System_A/B/C -> tên mô hình thực` chỉ do TV4 lưu giữ riêng trong file khóa và chỉ được giải mã bằng `src/evaluation/human_eval_agg.py` sau khi tất cả người chấm đã nộp phiếu điểm hoàn chỉnh.
 
 ---
 

@@ -24,7 +24,7 @@ Bảng HTML nguồn giữ markup/span. Bảng đơn giản có rows/cells/header
 
 Number normalizer dùng Decimal và string; không FX, không tính YoY, không kiểm chứng claim. Quy ước dấu phân cách chưa xác định giữ ambiguous. Locale pilot là null, nên số tiền có dấu phân cách phần lớn chưa normalize. Metric, unit và kỳ của candidate chưa đủ ngữ cảnh giữ pending/null; không phải gold facts.
 
-Schema chi tiết tại `DATA_CONTRACT_PROPOSAL.md`: pages/sentences/tables/cells/facts/provenance/quality/version. Đây là producer proposal của TV1, chờ contract chung TV5. Import structured JSON cho phép bổ sung text/bảng có nguồn khi OCR chưa sẵn sàng.
+Schema chuẩn V1 hiện được thống nhất tại `schemas/contracts.py` (pages/sentences/tables/cells/facts/provenance/quality/version). Import structured JSON cho phép bổ sung text/bảng có nguồn khi OCR chưa sẵn sàng.
 
 ## Chất lượng đo được
 
