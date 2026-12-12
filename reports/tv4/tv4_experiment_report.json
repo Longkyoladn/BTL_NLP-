@@ -1,0 +1,55 @@
+{
+  "generated_at": "2026-12-12T15:26:35.625983+00:00",
+  "corpus_24_audit": {
+    "manifest_exists": true,
+    "manifest_version": "corpus-24-v1",
+    "readiness_exists": true,
+    "total_requested": 24,
+    "total_built_in_readiness": 24,
+    "training_ready_count": 24,
+    "leakage_status": "clean",
+    "split_breakdown": {
+      "test": 4,
+      "train": 16,
+      "validation": 4
+    },
+    "local_data_root_exists": true,
+    "local_processed_count": 24,
+    "local_packets_count": 24,
+    "missing_local_count": 0
+  },
+  "annotation_status": {
+    "total_packets": 24,
+    "filled_count": 0,
+    "unfilled_count": 24
+  },
+  "frozen_test_manifest": {
+    "frozen": true,
+    "manifest_path": "reports\\tv4\\frozen_test_manifest.json",
+    "count": 4,
+    "manifest_sha256": null
+  },
+  "gold_30_benchmark": {
+    "total_cases": 30,
+    "passed": 30,
+    "failed": 0,
+    "accuracy": 1.0,
+    "failed_ids": []
+  },
+  "vn100_ablation": {
+    "total_reports": 24,
+    "verified_clean": 24,
+    "rejected_corrupted": 24,
+    "recovered_after_retry": 24,
+    "ablation": {
+      "without_verifier_pass_rate": 0.0,
+      "with_verifier_rejection_rate": 1.0,
+      "with_verifier_and_retry_pass_rate": 1.0
+    },
+    "error_breakdown": {
+      "value_mismatch": 8,
+      "period_mismatch": 8,
+      "unit_mismatch": 8
+    }
+  }
+}

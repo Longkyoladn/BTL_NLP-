@@ -1,0 +1,28 @@
+{
+  "frozen_at": "2026-12-12T15:26:35.267572+00:00",
+  "split": "test",
+  "total_samples": 4,
+  "samples": [
+    {
+      "document_id": "sha256:768a57fdf81f61021aeb7ffd2f28af5478cf1280c790f9ff69e8d292e9af5a75",
+      "company_id": "VIC",
+      "sha256": "7551bf41bb054fe61d91f233afc966bc63a5fd58fdcd575d3dff933b3ebbe0b1"
+    },
+    {
+      "document_id": "sha256:63c1179f29797eb32c9cb9b8ad81753686052b67d5f827e2385d7e9575f66ff7",
+      "company_id": "VIC",
+      "sha256": "80b50c9aba36fc113f62445f8009ab1a7b7c71dbf1a597cca1ac0cc48c7425ac"
+    },
+    {
+      "document_id": "sha256:53ab8c385613d3ef8d587e3ef5daf5c652db7ea9451fa7c2f1043f4608384e1d",
+      "company_id": "VNM",
+      "sha256": "21931fc4584eb7b336898302de3968cc90660fa8c55a1c4bc8a445127bdcc4ad"
+    },
+    {
+      "document_id": "sha256:68a08e6f1d0b9264604e01cb0bbd080324cb687272a4c563aa7635b6947ee0a5",
+      "company_id": "VNM",
+      "sha256": "7878f9155d0ffee753104cdcc06eb73289b6a60086f947063657c8c188af0823"
+    }
+  ],
+  "overall_manifest_hash": "5f1a62d277518da5c6a7ba6b71314a195e19e8fe5f2ae1290e9f97a8a051f17f"
+}
