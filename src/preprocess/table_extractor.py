@@ -16,12 +16,14 @@ def structure_table(
     if not isinstance(rows, list) or any(not isinstance(row, list) for row in rows):
         raise ValueError("Table rows must be arrays")
     headers = raw.get("headers") or (rows[0] if rows else [])
-    has_header_row = bool(rows) and bool(raw.get("has_header", True)) and (
-        not raw.get("headers") or raw.get("headers") == rows[0]
+    has_header_row = (
+        bool(rows)
+        and bool(raw.get("has_header", True))
+        and (not raw.get("headers") or raw.get("headers") == rows[0])
     )
     cells = []
     for r, row in enumerate(rows):
-        is_header_row = has_header_row and r == 0
+        is_header_row = r < raw.get("header_rows", int(has_header_row))
         for c, value in enumerate(row):
             if value is not None and not isinstance(value, str):
                 raise ValueError("Raw cell values must be strings or null")
@@ -38,7 +40,13 @@ def structure_table(
                     "warnings": [],
                 }
             else:
-                number_fields = normalize_number(cell_raw, raw.get("unit_raw"), locale)
+                unit = (raw.get("column_units") or {}).get(str(c), raw.get("unit_raw"))
+                number_fields = normalize_number(cell_raw, unit, locale)
+            row_label = row[0] if row else None
+            if raw.get("financial_grid"):
+                row_label = next(
+                    (s for s in row[: min(c, 3)] if any(ch.isalpha() for ch in s)), row_label
+                )
             cell = {
                 "cell_id": f"{table_id}-r{r}-c{c}",
                 "table_id": table_id,
@@ -48,7 +56,7 @@ def structure_table(
                 "column_index": c,
                 "raw_text": cell_raw,
                 "normalized_text": normalize_text(cell_raw),
-                "row_label": row[0] if row else None,
+                "row_label": row_label,
                 "column_label": headers[c] if c < len(headers) else None,
                 "period": (raw.get("column_periods") or {}).get(str(c)),
                 "bbox": (raw.get("cell_bboxes") or {}).get(f"{r}:{c}"),

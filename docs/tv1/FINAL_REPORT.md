@@ -1,191 +1,98 @@
-# Báo cáo triển khai TV1 — 2026-12-01
+# Nghiệm thu TV1 V2 ngày 14/12/2026
 
-## A. Tóm tắt kết quả
+`feat/tv1-corpus-v2-scale` dựa trên `origin/main` tại `97ecaf6dc60d2bcd62ed0c9559a9af80be3f667f` theo lần `git fetch origin` ngày 14/12/2026. Workspace V1 và corpus-24 được giữ riêng. Các đầu việc phía dưới thuộc phạm vi TV1.
 
-Đã trực tiếp triển khai module TV1, tải hợp lệ 100 report text và chạy preprocessing/validation/dedup/EDA/annotation preparation. Pilot 20 đã được xử lý và đánh giá trước khi mở rộng. Có 99/100 record đạt schema, nhưng **0 record training-ready** vì metadata corpus chính chưa xác minh. Trạng thái nghiệm thu toàn phần TV1: **PARTIAL**.
+| Hạng mục | Kết quả kiểm tra |
+|---|---|
+| Corpus đã xử lý | 360 chọn, 360 qua schema, 359 qua kiểm tra nội dung |
+| Chuẩn bị dữ liệu | 351 báo cáo trong hai ZIP, train/validation/test 278/32/41 |
+| Eligibility kỹ thuật | 350/351 có bằng chứng tại `period_end`, split 277/32/41. Trong 359 hồ sơ qua nội dung, 358 có bằng chứng |
+| Tính chất bằng chứng | 119 mẫu trong ZIP có khoảng ngày in trên công bố. 231 mẫu dựa trên bảng thành phần và lịch hiệu lực được đối chiếu |
+| Eligibility chính thức | 0 được phê duyệt. Policy chờ nhóm quyết định |
+| Leakage và duplicate | Company overlap 0, exact 0, near 0 với ngưỡng 0,85 |
+| Fact Sheet và Section Metadata | 359 sheets, 450.078 câu có metadata, 82.258 ô Decimal, 75.259 ô đủ kỳ và đơn vị |
+| Test đề xuất | 30 mục tiêu trên 10 công ty, 11 dự phòng. Cả hai nhóm cùng test split |
+| Annotation cá nhân | 6 draft AI trong khoảng 250–400 từ. 6/6 qua validator và numerical verifier. 110 claim số xác minh, 0 claim chưa giải quyết và 0 evidence ID lỗi |
+| Chuẩn bị review | 6 reference packets riêng, 92 ô đối chiếu lại từ OCR gốc |
+| Human annotation, review độc lập và frozen test | 0, 0, chưa đóng băng |
 
-Đã kiểm thử riêng một PDF scan thật có license rõ: 40 trang, UNREADABLE khi thiếu Tesseract. Không dùng kết quả nhập OCR text để tuyên bố PDF extraction/OCR thành công. Nguồn PDF IR Hòa Phát bị robots HTTP 403 và được chặn đúng chính sách.
+Hồ sơ `HSG_2020_annual_consolidated` thiếu bằng chứng HOSE bao phủ ngày 30/09/2020. Đã có bằng chứng tham khảo từ ETF ngày 03/09 nhưng thời điểm và loại danh sách khác. Hồ sơ lớp chuẩn bị vẫn có trong ZIP ban đầu. HDG 2023 bị loại do nguồn ghi kỳ 2022. Tám hồ sơ thiếu ô đủ cả kỳ và đơn vị vẫn nằm ngoài ZIP.
 
-Blocker: Tesseract vie+eng; snapshot HOSE đúng kỳ/sector/scope metadata; một record thiếu date evidence; TV4 guideline/review; TV5/consumer duyệt producer contract và split policy. Không mở thêm corpus ngoài 100 text được phép.
+## Technical Decisions and Handoff Notes
 
-## B. Cấu trúc thực tế
-
-```text
-BTL_NLP-/
-├── README.md                              # nguyên trạng
-├── requirements-tv1.txt
-├── configs/data/
-│   ├── pilot.json
-│   ├── sources.json
-│   ├── pdf_probe.json
-│   ├── pdf_probe_items.json
-│   ├── tinix_pdf_probe.json
-│   └── tinix_pdf_probe_items.json
-├── src/data/
-│   ├── __init__.py
-│   ├── __main__.py
-│   ├── cli.py
-│   ├── source_registry.py
-│   ├── downloader.py
-│   ├── dataset_importer.py
-│   ├── manifest.py
-│   ├── validator.py
-│   ├── deduplication.py
-│   ├── splitter.py
-│   ├── versioning.py
-│   ├── statistics.py
-│   └── annotation.py
-├── src/preprocess/
-│   ├── __init__.py
-│   ├── document_record.py
-│   ├── processor.py
-│   ├── pdf_reader.py
-│   ├── ocr.py
-│   ├── text_reader.py
-│   ├── text_normalizer.py
-│   ├── sentence_splitter.py
-│   ├── section_detector.py
-│   ├── table_extractor.py
-│   └── number_normalizer.py
-├── scripts/tv1/
-│   ├── prepare_pilot.py
-│   └── verify_artifacts.py
-├── tests/tv1/
-│   ├── conftest.py
-│   ├── test_cli.py
-│   ├── test_data.py
-│   ├── test_downloader.py
-│   ├── test_pdf.py
-│   ├── test_preprocess.py
-│   └── fixtures/
-│       ├── extracted.json
-│       ├── source.json
-│       └── document_record_v1.json
-├── docs/
-│   ├── PHAN_CONG_CONG_VIEC.md              # nguyên trạng
-│   └── tv1/
-│       ├── IMPLEMENTATION_PLAN.md
-│       ├── PROGRESS.md
-│       ├── README.md
-│       ├── DATA_SOURCES.md
-│       ├── DATA_CONTRACT_PROPOSAL.md
-│       ├── DATA_CARD.md
-│       ├── DATA_QUALITY_REPORT.md
-│       ├── ANNOTATION_HANDOFF.md
-│       ├── HANDOFF.md
-│       └── FINAL_REPORT.md
-├── reports/tv1/                            # aggregate/checksum, không có text nguồn
-│   ├── verification.json
-│   ├── source_audit.json
-│   ├── reproducibility.json
-│   ├── report_types.svg
-│   ├── report_years.svg
-│   ├── pilot20_*.json
-│   ├── pilot100_*.json
-│   ├── pdf_probe_*.json
-│   └── local/                             # ignored: log/coverage/render tạm
-├── data/                                  # ignored, chỉ cục bộ
-│   ├── tv1-local/                         # 100 text; raw/metadata/manifests/processed
-│   ├── tv1-pdf-probe/                     # failure log của hai link IR
-│   └── tv1-tinix-pdf/                     # một PDF scan thật + diagnostic
-└── .venv-tv1/                             # ignored
-```
-
-Dấu `*` ở cây trên nhóm các báo cáo aggregate đã tạo; danh sách đầy đủ có thể lấy bằng `git ls-files --others --exclude-standard`. Không tạo thư mục model/verifier/evaluation/pipeline/schema chung.
-
-## C. Module, input/output và dependency
-
-| Module | Input → output | Dependency và giới hạn |
+| Vấn đề | Phương án và căn cứ | Trạng thái |
 |---|---|---|
-| source_registry, downloader | Source approval + inventory URL → bytes đã kiểm tra hoặc failure event | stdlib urllib/robots; rate limit/retry/timeout/cap; HF cache/CDN redirect có allowlist và kiểm robots |
-| dataset_importer, manifest | PDF/TXT/structured JSON + metadata → immutable raw + SHA-256 + acquisition events | stdlib, pathlib; cap/phạm vi từng nguồn; không sửa raw |
-| pdf_reader, ocr | PDF theo trang → native/OCR text, methods/warnings và tables | pdfplumber/PDFium; Tesseract ngoài Python phải có sẵn; engine thiếu được báo lỗi |
-| text_reader, table_extractor | OCR PAGE/HTML hoặc PDF grid → pages/tables/cells/raw spans/bbox khi có | stdlib HTMLParser + pdfplumber; merged grid giữ raw thay vì đoán |
-| text_normalizer, sentence_splitter, section_detector | Raw page → NFC/câu/span/thứ tự/section | stdlib, heuristic bảo thủ; không extractor/salience |
-| number_normalizer | Raw numeric representation + locale/unit đã biết → Decimal string/status | Decimal; ambiguous giữ null, không kiểm chứng claim |
-| processor, document_record, validator | Raw manifest + config → producer proposal + field errors/readiness | Dataclass; gold rỗng/unlabeled; snapshot/readiness gate |
-| deduplication, splitter | Records/checksums/metadata → duplicate groups và connected company splits | Exact shingle Jaccard pilot, không xóa raw; chặn corpus pending/leakage/quá ít nhóm |
-| versioning | Input/config/code/runtime → immutable data version + outcomes/quarantine/resume | Commit/source-tree/input/output/config hashes; không release chung |
-| statistics, annotation | Actual records + outcomes → EDA/statistics và unreviewed annotation inputs | Không hardcode số EDA; giữ failures trong mẫu số; không gold generation |
+| Nguồn và revision | ViFinQA và TiniX OCR text ghim theo manifest. CC BY-NC 4.0 và phạm vi cục bộ đã được đối chiếu | TV1_TECHNICAL_DECISION · IMPLEMENTED |
+| Doanh nghiệp | HOSE/VN100, nhóm phi tài chính dựa trên roster, thông tin doanh nghiệp và tiêu chí dự án | TV1_TECHNICAL_DECISION · IMPLEMENTED |
+| Mốc membership | `period_end` thực tế của từng báo cáo hợp nhất. Tra đúng kỳ, dùng công bố cập nhật làm bằng chứng bổ sung và giữ trạng thái chờ khi hồ sơ không đủ | TEAM_POLICY_PROPOSAL · TEAM_APPROVAL_PENDING |
+| Chọn báo cáo và chia split | Dùng 351 báo cáo qua kiểm tra nội dung và có fact đủ kỳ/đơn vị. Giữ company và leakage group theo seed 42. Tech view lọc `EVIDENCE_SUPPORTED` | TV1_TECHNICAL_DECISION · IMPLEMENTED |
+| Test đề xuất | Xét evidence, đủ ba báo cáo chính, chất lượng và fact. Mỗi công ty ba báo cáo mục tiêu. Gói lưu trữ test giữ 41 đầu vào | TEAM_POLICY_PROPOSAL · TEAM_APPROVAL_PENDING |
+| Section Mapping | `balance_sheet` → CĐKT, `income_statement` → KQKD, `cash_flow_statement` → LCTT, `material_notes` và `profit_change_explanation` → Thuyết minh, còn lại → Khác | TV1_TECHNICAL_DECISION · IMPLEMENTED |
+| Structured Fact Sheet và Decimal | `fact_sheet.json` gồm `document_id`, `table_id`, `cell_id`, page, metric/row label, raw value, Decimal string, unit, period, report scope và evidence IDs. Scale một lần. Metadata thiếu căn cứ giữ null | TV1_TECHNICAL_DECISION · IMPLEMENTED |
+| Traceability | Giữ ID cell/câu thuộc `DocumentRecordV1`, tham chiếu thuyết minh và source provenance. Đối chiếu có giữ vị trí HTML vật lý | TV1_TECHNICAL_DECISION · IMPLEMENTED |
+| Dataset version | `tv1-v2-fe90287adcf47561`. Manifest build và snapshot nguồn giữ nguyên byte. Kết quả eligibility mới nằm ở `membership_finalization` trong báo cáo JSON, nên không cần build hoặc đóng gói lại | TV1_TECHNICAL_DECISION · IMPLEMENTED |
+| Annotation | Sáu draft chính, sáu gói đối chiếu độc lập về dữ liệu nguồn. Kỳ, đơn vị, dấu và công thức được đối chiếu riêng. 98/98 fact trực tiếp khớp PDF, gồm 5 fact kiểm trên ảnh trang. Status `AI_GENERATED`, `AI_CHECKED`, `AUTOMATED_VALIDATION_PASS`, human review `NOT_RUN` | TV1_TECHNICAL_DECISION · IMPLEMENTED |
+| Artifact và tiêu thụ | ZIP preparation và test inputs riêng. `data/corpus-v2/private-tv1-finalization/` chỉ dùng riêng cho TV1. PowerShell và Python/Colab gọi CLI nhận kèm SHA-256. Loader TV2 đọc được cả hai ZIP | TV1_TECHNICAL_DECISION · IMPLEMENTED |
 
-Runtime/development packages khai riêng trong `requirements-tv1.txt`; không sửa lock chung. Phiên bản cài thực tế và coverage scope lưu tại `reports/tv1/verification.json`.
+## Kiểm thử và tiếp nhận
 
-## D. Thống kê thực tế
+Chạy lại ngày 14/12/2026 có **257 pass, 0 fail, 0 skip**, coverage `src.data` và `src.preprocess` **92.18%**. Ruff, format, mypy, dependency check và `git diff --check` đạt. Golden smoke trả `VERIFIED`. PyTorch báo thiếu NumPy tùy chọn. `GitHub Actions: NOT_RUN`.
 
-| Chỉ số | Pilot text | Probe PDF riêng |
-|---|---:|---:|
-| Nguồn tìm thấy | API có 1.973 tệp report text; chọn 100 | 1 PDF TiniX chọn tải; hai link IR khác bị chặn robots |
-| Đã tải/import | 100 | 1 |
-| Đã thử preprocessing | 100 | 1 |
-| Record tạo ra | 100 | 0 |
-| Record hợp lệ / lỗi schema | 99 / 1 | 0 / 0 |
-| UNREADABLE | 0 | 1 |
-| Schema pass trên record tạo ra | 99% | N/A, không có record |
-| Record hợp schema / toàn bộ input | 99% | 0% |
-| Company source IDs | 9 | 1 (HPG, đã nằm trong pilot text) |
-| Partial / trang cần review | 19 / 43 | 40 trang scan không đọc được |
-| Exact/near pairs vượt cấu hình | 0 / 0 | N/A |
-| Train / validation / test chính | 0 / 0 / 0 | 0 / 0 / 0 |
-| Leakage trên split chính | N/A — chưa có split đủ điều kiện | N/A |
-| Annotation document inputs | 100 | 0 |
-| Mẫu số chuẩn bị manual review | 100 | 0 |
-| Human-reviewed / gold summary | 0 / 0 | 0 / 0 |
+| Artifact cục bộ | Báo cáo | SHA-256 |
+|---|---:|---|
+| `data/releases/tv1-v2-fe90287adcf47561-preparation.zip` | 310 | `773fad746a44a1c7812338b47ab4bbe90ff96e2d76629ef919344517a15356ba` |
+| `data/releases/tv1-v2-fe90287adcf47561-test-inputs.zip` | 41 | `b1aa724b953e0f39f22c54b97d6ef2e9f8c781c0f81ccedc306c860c9ceb7fbe` |
 
-Nếu tính cả hai loại đầu vào đã tải: 101 tài liệu đã thử, 100 record tạo ra, 99 hợp schema, một lỗi schema và một PDF UNREADABLE; số record hợp schema trên mọi input là 99/101 ≈ 98,02%. Không dùng tỷ lệ đó để gọi OCR hoặc chất lượng số đạt 98,02%.
+Nhận lại qua CLI vào thư mục sạch. Loader TV2 đọc 351 record và tạo batch không nhãn cho train và validation. Rà lại toàn bộ tham chiếu Fact Sheet trong ZIP và slot trống. `Preprocessing rerun required: NO`. Hướng dẫn ở [README.md](README.md). Kết quả hồ sơ từng báo cáo ở `reports/corpus_v2_readiness.json`.
 
-Text pilot có 6.676 table markup, 98.917 cells trong grid parse được; số parse cell: parsed 10.285, ambiguous 71.198, missing 14.658, invalid 2.776. Một record FPT 2020 separate thiếu date evidence được giữ nguyên null. Xem `DATA_QUALITY_REPORT.md`; schema pass khác training readiness và khác độ chính xác số.
+## GitHub
 
-## E. Kiểm thử
-
-**82 test pass, 0 fail, 0 skip; statement coverage 94,79522%** cho `src.data` và `src.preprocess`. Lint, format, mypy và compileall pass trên Windows/Python 3.12.10. Bằng chứng có trong `reports/tv1/verification.json`; XML/coverage chi tiết giữ cục bộ.
-
-Test bao gồm HTTP mock/status/retry/checksum/robots, raw bất biến/encoding, Decimal Việt Nam/ambiguous/OCR lỗi, span/ID/evidence/schema, bảng/PDF bytes synthetic, OCR adapter thiếu engine/timeout/mock success, connected company splits/leakage/frozen immutable output, version/corrupt resume, CLI và failure denominator. Regression test bảo đảm OCR phục hồi tốt không bị warning native ép partial. Test synthetic/mock không được tính vào pilot thật.
-
-Hạn chế chưa qua nghiệm thu: OCR engine thực chưa chạy thành công; PDF scan và bảng phức tạp chưa có gold review; split chính và human annotation chưa hình thành; chưa kiểm Linux/Colab.
-
-## F. Hướng dẫn chạy PowerShell
-
-Chạy từ repository root; hướng dẫn chi tiết/Colab/OCR/import ở `README.md` của TV1.
+Danh sách phát hành TV1 gồm 20 file. Dữ liệu, PDF, ZIP và draft riêng nằm dưới `data/`. Review và merge theo quy trình của dự án. TV2 có thể dùng checkout nhánh TV1 để thử tiếp nhận trước khi PR được merge.
 
 ```powershell
-py -3.12 -m venv .venv-tv1
-.\.venv-tv1\Scripts\python.exe -m pip install --timeout 120 -r requirements-tv1.txt
-.\.venv-tv1\Scripts\python.exe -m scripts.tv1.prepare_pilot
-.\.venv-tv1\Scripts\python.exe -m src.data download --limit 20
-.\.venv-tv1\Scripts\python.exe -m src.data preprocess --limit 20
-.\.venv-tv1\Scripts\python.exe -m src.data validate
-.\.venv-tv1\Scripts\python.exe -m src.data deduplicate
-.\.venv-tv1\Scripts\python.exe -m src.data split
-.\.venv-tv1\Scripts\python.exe -m src.data stats
-.\.venv-tv1\Scripts\python.exe -m src.data prepare-annotation
-.\.venv-tv1\Scripts\python.exe -m pytest tests/tv1 -q --cov=src.data --cov=src.preprocess
-.\.venv-tv1\Scripts\python.exe -m src.data download --limit 100
-.\.venv-tv1\Scripts\python.exe -m src.data build --limit 100 --exploratory
-.\.venv-tv1\Scripts\python.exe -m scripts.tv1.verify_artifacts --label pilot100
+Set-Location -LiteralPath 'A:/VNU - UET/code/personal projects/nlp/BTL_NLP-/data/worktrees/corpus-v2'
+git status --short --branch
+
+$tv1Files = @(
+    '.gitignore'
+    'configs/data/corpus_v2_manifest.json'
+    'configs/data/sources.json'
+    'configs/data/vn100_v2_evidence.json'
+    'docs/tv1/DATA_CARD.md'
+    'docs/tv1/DATA_QUALITY_REPORT.md'
+    'docs/tv1/DATA_SOURCES.md'
+    'docs/tv1/FINAL_REPORT.md'
+    'docs/tv1/README.md'
+    'reports/corpus_v2_readiness.json'
+    'scripts/annotation/build_corpus_24.py'
+    'scripts/tv1/corpus_v2_artifact.py'
+    'src/data/corpus_v2.py'
+    'src/data/deduplication.py'
+    'src/preprocess/financial_tables.py'
+    'src/preprocess/number_normalizer.py'
+    'src/preprocess/processor.py'
+    'src/preprocess/table_extractor.py'
+    'src/preprocess/text_reader.py'
+    'tests/tv1/test_corpus_v2.py'
+)
+git add -- $tv1Files
+git diff --cached --check
+git diff --cached --stat
+git diff --cached --name-only
+git commit -m 'feat(tv1): finalize corpus v2 data engineering and handoff'
+git push -u origin feat/tv1-corpus-v2-scale
 ```
 
-Sau khi root đã có 100 raw, limit20 của preprocessing chọn deterministic 20 raw theo ID; pilot20 đo ban đầu được thực hiện khi root mới có 20 báo cáo. Để tái lập đúng cohort20 ban đầu cần tải 20 inventory đầu vào root mới rồi build20. Không xóa root hiện có. Dữ liệu hiện tại làm `validate/build100` exit1 vì một record invalid; `split` bị chặn vì corpus gate, không phải thiếu implementation.
+## Nội dung PR đề xuất
 
-Import file thủ công hợp lệ dùng `python -m src.data import --file <file> --metadata <metadata.json> --source-id <source được duyệt>` cùng config source thích hợp, như README. Không dùng source ViFinQA để nhập file ngoài text được phép.
+**Finalize TV1 Corpus V2 preparation and eligibility review**
 
-## G. Artifact bàn giao
+Mở rộng tiền xử lý lên 351 báo cáo đóng gói chia theo công ty, bổ sung Section Metadata và Structured Fact Sheets tương thích DocumentRecordV1. Chốt view `period_end` với 350 báo cáo có bằng chứng và đề xuất 30 test cùng 11 dự phòng. Thêm số liệu xác minh tổng hợp của 6 draft AI và 6 gói đối chiếu riêng. Xác minh lại hai ZIP cục bộ, 257 test và các bước CI tương đương. Corpus chính thức, nhãn human-reviewed, quyền phân phối artifact và merge cần quyết định của nhóm. Phần thay đổi Git chỉ gồm code, config, tài liệu TV1 và báo cáo tổng hợp.
 
-- TV2: `src/preprocess/`, fixture synthetic `tests/tv1/fixtures/document_record_v1.json`, thống kê độ dài; dữ liệu thật `data/tv1-local/processed/<version>/records/` và `documents.jsonl`, chỉ cục bộ và chưa training-ready.
-- TV4: local `annotation/inputs.jsonl`, `manual_numbers.jsonl`, `summary.json`, cell/raw evidence/candidate; `ANNOTATION_HANDOFF.md`, `DATA_QUALITY_REPORT.md`.
-- TV5: producer proposal, CLI/config/dependency riêng/test/fixture, reports/checksums và hướng dẫn tái tạo; `HANDOFF.md`.
-- Version thực tế và checksum raw/processed/config/input/output/source tree: `reports/tv1/pilot100_integrity.json`; pointer cục bộ `data/tv1-local/manifests/latest.json`.
-- Version cuối `tv1-3decf33446879b80fbb8`; resume thật 100 input giữ nguyên manifest checksum, bằng chứng `reports/tv1/reproducibility.json`. Biểu đồ aggregate từ số đo: `reports/tv1/report_types.svg`, `report_years.svg`.
+## Trạng thái nghiệm thu
 
-## H. Các quyết định chưa phê duyệt
+Phần kỹ thuật cá nhân và AI-assisted hoàn tất trong phạm vi version hiện tại. Tập có bằng chứng đạt ngưỡng quy mô. Còn một hồ sơ thiếu căn cứ ngày chốt và thủ tục nhóm để xác nhận policy membership, phân công nhãn, review độc lập, freeze test, quyền nhận dataset và merge. Các quyết định này giữ trạng thái chờ.
 
-Contract chung; metric/fact ontology/guideline của TV4; nguồn dùng cho corpus chính, index snapshot và sector/scope; tỷ lệ split 80/10/10, ngưỡng Jaccard 0,85; freeze test và storage/release chung. `approved` trong local source registry không thay những quyết định này. ViFinTab GPL cần TV5 xem xét trước sử dụng; OpenHust chưa rõ license không tải.
+## Tin nhắn cho nhóm khi cần
 
-## I. Git status
-
-Nhánh `congviectv1-son`, HEAD ban đầu `6b83cf1`; giữ nguyên tên nhánh người dùng. Toàn bộ triển khai là file mới trong vùng TV1; hai file tracked ban đầu không sửa. Đã bảo vệ `/data/`, venv, cache/coverage và local reports bằng `.git/info/exclude`, không đổi chính sách repo chung. Không có raw/processed dataset trong danh sách Git untracked được bàn giao; không có file bàn giao >10 MB. Chưa staging/commit/push/merge/PR/upload.
-
-Đề xuất chia review/commit: acquisition+provenance; preprocessing+producer; quality+dedup+split+version; test+docs. PR lớn do codebase TV1 được tạo từ đầu cần review theo phần; không tự tạo PR trong phiên này.
-
-## J. Xác nhận phạm vi
-
-Đã đối chiếu file mới với ownership TV1. Không triển khai BiLSTM-Attention, embedding/extractor/baseline salience/EvidenceBundle, BARTpho/ViT5/fine-tune/generator/SummaryDraft, Numerical Verifier/claim checking/evaluation harness, CI/CD/branch protection/CODEOWNERS/release/frontend/API hoặc pipeline end-to-end NLP. Không sửa contract chung/README/phân công, không quyết định gold review/freeze thay TV4/TV5. `build` chỉ là luồng dữ liệu TV1 được yêu cầu.
+> Mình đã chốt bản chuẩn bị TV1 `tv1-v2-fe90287adcf47561` gồm 351 báo cáo, split 278/32/41. Đối chiếu VN100 ở `period_end` cho 350 báo cáo có căn cứ, split kỹ thuật 277/32/41. Mỗi câu có `section`, Fact Sheet JSON giữ Decimal string và ID ô/bảng/trang. Hai ZIP đã có SHA-256 và lệnh nhận bằng `python -S -m scripts.tv1.corpus_v2_artifact` trong README TV1. Gói test được giữ riêng. Có 30 mẫu test đề xuất và 11 dự phòng, 6 draft AI đã qua verifier và 6 gói tham khảo riêng. Policy membership, nhãn người duyệt, đóng băng test và quyền chia sẻ hiện chờ nhóm xác nhận. Người nhận bản đã xử lý có thể nạp dữ liệu trực tiếp sau khi xác minh checksum.

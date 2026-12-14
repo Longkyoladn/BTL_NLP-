@@ -14,13 +14,26 @@ class TableParser(HTMLParser):
         self.row: list[str] = []
         self.cell: list[str] | None = None
         self.merged_cells = False
+        self.spans: list[list[tuple[int, int]]] = []
+        self.row_spans: list[tuple[int, int]] = []
+        self.invalid_spans = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "tr":
             self.row = []
+            self.row_spans = []
         elif tag in {"td", "th"}:
             self.cell = []
             self.merged_cells |= any(k in {"rowspan", "colspan"} and v != "1" for k, v in attrs)
+            attributes = dict(attrs)
+            try:
+                span = tuple(int(attributes.get(key) or 1) for key in ("rowspan", "colspan"))
+                if not all(1 <= n <= 128 for n in span):
+                    raise ValueError
+                self.row_spans.append((span[0], span[1]))
+            except ValueError:
+                self.invalid_spans = True
+                self.row_spans.append((1, 1))
         elif tag == "br" and self.cell is not None:
             self.cell.append("\n")
 
@@ -34,10 +47,11 @@ class TableParser(HTMLParser):
             self.cell = None
         elif tag == "tr" and self.row:
             self.rows.append(self.row)
+            self.spans.append(self.row_spans)
             self.row = []
 
 
-def read_ocr_text(text: str) -> list[dict[str, Any]]:
+def read_ocr_text(text: str, *, preserve_grid: bool = False) -> list[dict[str, Any]]:
     """Explicit PAGE markers are source claims, not independently verified PDF pages."""
     markers = list(re.finditer(r"(?im)^\s*={3,}\s*PAGE\s+(\d+)\s*={3,}\s*$", text))
     if markers:
@@ -76,6 +90,15 @@ def read_ocr_text(text: str) -> list[dict[str, Any]]:
                     "rows": [] if parser.merged_cells else parser.rows,
                     "raw_html": match.group(),
                     "raw_page_span": [match.start(), match.end()],
+                    **(
+                        {
+                            "physical_rows": parser.rows,
+                            "physical_spans": parser.spans,
+                            "invalid_spans": parser.invalid_spans,
+                        }
+                        if preserve_grid
+                        else {}
+                    ),
                     "extraction_method": "source_html_table_parse",
                     "quality_warnings": ["MERGED_CELLS_NOT_EXPANDED"]
                     if parser.merged_cells

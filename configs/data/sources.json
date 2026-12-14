@@ -5,14 +5,14 @@
     "revision": "706b744564a3ee50100f22180625e17cf3a25bad",
     "license": "CC-BY-NC-4.0 (financial-statement text inherited from TiniX only)",
     "terms_url": "https://huggingface.co/datasets/tinixai/ocr_annual_financials/blob/efd2d198d0e0c9f467bbc7a4682cc27aeb4d290f/README.md",
-    "accessed_at": "2026-12-01",
+    "accessed_at": "2026-12-13",
     "allowed_hosts": ["huggingface.co"],
     "allowed_formats": ["text"],
     "allowed_url_path_prefix": "/datasets/HuuDong03uet/ViFinQA/resolve/706b744564a3ee50100f22180625e17cf3a25bad/financial_statements/",
     "use_status": "approved",
-    "approval_scope": "Local noncommercial academic preprocessing only, maximum 100 report texts. No question/answer annotations, no publication/upload. Not team approval of main corpus.",
-    "approval_reference": "Explicit user approval in this session, 2026-12-01; verified ViFinQA and TiniX cards at pinned revisions",
-    "max_documents": 100,
+    "approval_scope": "Local non-commercial academic preprocessing of pinned financial report OCR text for corpus V2 only",
+    "approval_reference": "TV1 V2 user instruction 2026-12-13 §7.1",
+    "max_documents": 223,
     "attribution": "ViFinQA contributors (DSKT-NOWJ); TiniX AI, TiniX Vietnam OCR Annual Financial Statements (2015–2025), 2026, https://huggingface.co/datasets/tinixai/ocr_annual_financials; CC BY-NC 4.0 https://creativecommons.org/licenses/by-nc/4.0/",
     "redistribution": "disabled_for_this_task"
   },
@@ -56,6 +56,23 @@
     "approval_scope": "One local PDF extraction probe, not part of 100 ViFinQA text pilot; no redistribution",
     "max_documents": 1,
     "attribution": "TiniX AI, TiniX Vietnam OCR Annual Financial Statements (2015–2025), 2026, https://huggingface.co/datasets/tinixai/ocr_annual_financials; CC BY-NC 4.0",
+    "redistribution": "disabled_for_this_task"
+  },
+  {
+    "source_id": "tinix_text_v2",
+    "url": "https://huggingface.co/datasets/tinixai/ocr_annual_financials",
+    "revision": "efd2d198d0e0c9f467bbc7a4682cc27aeb4d290f",
+    "license": "CC BY-NC 4.0",
+    "terms_url": "https://huggingface.co/datasets/tinixai/ocr_annual_financials/blob/efd2d198d0e0c9f467bbc7a4682cc27aeb4d290f/README.md",
+    "accessed_at": "2026-12-13",
+    "allowed_hosts": ["huggingface.co"],
+    "allowed_formats": ["text"],
+    "allowed_url_path_prefix": "/datasets/tinixai/ocr_annual_financials/resolve/efd2d198d0e0c9f467bbc7a4682cc27aeb4d290f/ocr_results/",
+    "use_status": "approved",
+    "approval_scope": "Local non-commercial academic preprocessing of pinned financial report OCR text for corpus V2 only",
+    "approval_reference": "TV1 V2 user instruction 2026-12-13 §7.1",
+    "max_documents": 137,
+    "attribution": "TiniX AI, TiniX Vietnam OCR Annual Financial Statements (2015–2025)",
     "redistribution": "disabled_for_this_task"
   }
 ]
