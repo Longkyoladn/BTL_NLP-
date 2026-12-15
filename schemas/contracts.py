@@ -404,6 +404,58 @@ class RunAuditMetadataV1(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class ErrorAttributionCategory(str, Enum):
+    """Three-way error attribution categories for V2 Diagnostic Probe 2."""
+
+    EXTRACTION_MISS = "extraction_miss"
+    GENERATION_DISTORTION = "generation_distortion"
+    CONTEXT_UNIT_SEVERANCE = "context_unit_severance"
+
+
+class ErrorAttributionItemV1(BaseModel):
+    """Attribution record tracing a failed verifier claim back to TV2/TV3."""
+
+    model_config = ConfigDict(extra="allow")
+
+    claim_text: str = Field(..., min_length=1)
+    verifier_status: str = Field(..., min_length=1)
+    category: ErrorAttributionCategory
+    evidence_present_in_bundle: bool
+    reason: str = ""
+
+
+class DiagnosticProbeReportV1(BaseModel):
+    """Shared contract for V2 intermediate Diagnostic Probes (P1–P4) between TV2 and TV3."""
+
+    model_config = ConfigDict(extra="allow")
+
+    schema_version: str = Field(default=SCHEMA_VERSION)
+    system_name: str = Field(..., min_length=1)
+    total_documents: int = Field(..., ge=1)
+    gold_fact_recall_at_budget: float = Field(..., ge=0.0, le=1.0)
+    section_coverage_rate: float = Field(..., ge=0.0, le=1.0)
+    error_attributions: list[ErrorAttributionItemV1] = Field(default_factory=list)
+    noise_precision_curve: dict[str, float] = Field(default_factory=dict)
+    perturbation_faithfulness_rate: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+
+    @field_validator("schema_version")
+    @classmethod
+    def _check_schema_version(cls, v: str) -> str:
+        if v != SCHEMA_VERSION:
+            raise ValueError(f"Incompatible schema_version {v!r}; expected {SCHEMA_VERSION!r}")
+        return v
+
+    @field_validator("noise_precision_curve")
+    @classmethod
+    def _check_noise_curve_bounds(cls, v: dict[str, float]) -> dict[str, float]:
+        for level, score in v.items():
+            if not 0.0 <= score <= 1.0:
+                raise ValueError(
+                    f"Noise curve precision for {level!r} must be in [0.0, 1.0], got {score}."
+                )
+        return v
+
+
 def compute_run_id(
     *,
     document_checksum: str,

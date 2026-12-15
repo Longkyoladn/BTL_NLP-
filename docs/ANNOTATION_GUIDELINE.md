@@ -2,22 +2,24 @@
 
 **Dự án:** Tóm tắt báo cáo tài chính tiếng Việt (Doanh nghiệp phi tài chính thuộc VN30/VN100 trên sàn HOSE)  
 **Vai trò phụ trách:** Verification & Evaluation Lead (TV4)  
-**Phạm vi bộ dữ liệu:** 24 Báo cáo tài chính (16 Train, 4 Validation, 4 Test)
+**Phạm vi bộ dữ liệu (v2):** 260–380 Báo cáo tài chính (200–300 Verified Silver Train, ~30 Validation, 30–50 Gold Test — tối thiểu 30 mẫu Test)
 
 ---
 
 ## 1. Quy trình gán nhãn & Kiểm soát chất lượng
 
-Để đảm bảo tính khách quan, độ chính xác tuyệt đối về số liệu tài chính và tránh rò rỉ dữ liệu (data leakage) khi đánh giá mô hình, quy trình gán nhãn được phân tách nghiêm ngặt theo từng tập dữ liệu:
+Để đảm bảo tính khách quan, độ chính xác tuyệt đối về số liệu tài chính và tránh rò rỉ dữ liệu (data leakage) khi đánh giá mô hình, quy trình gán nhãn được phân tách nghiêm ngặt theo từng tập dữ liệu (chia tuyệt đối theo `company_id`):
 
-### 1.1. Tập Train (16 mẫu)
-- **Phân công:** 1 Annotator tạo nhãn ban đầu + 1 Reviewer kiểm tra chéo.
-- **Quy trình duyệt:** Nhãn chỉ được chuyển sang trạng thái `reviewed` khi cả Annotator và Reviewer thống nhất hoàn toàn về `facts`, `gold_extractive_ids` và `gold_summary`.
-- **Xử lý bất đồng:** Nếu có bất đồng giữa Annotator và Reviewer (về số liệu, cách tính, hoặc nội dung tóm tắt), hai bên gắn cờ `conflict` và chuyển cho **TV4**. TV4 sẽ đọc trực tiếp tài liệu BCTC gốc để phân xử và chốt nhãn cuối cùng.
+### 1.1. Tập Train (200–300 mẫu — Verified Silver + Human Audit)
+- **Quy trình tạo nhãn Silver có kiểm soát:**
+  1. TV1 xuất **Structured Fact Sheet (`Decimal`)** từ bảng BCTC kèm các đoạn thuyết minh trọng yếu.
+  2. Nhãn extractive (`gold_extractive_ids`) được tạo bằng **Greedy Oracle Extractive Labeling** (tối đa hóa `ROUGE-L + Fact Coverage`).
+  3. Bản nháp tóm tắt (`gold_summary`) chỉ được sinh dựa trên Fact Sheet + thuyết minh, sau đó **bắt buộc đi qua TV4 Numerical Verifier** (`validate_annotations.py`). Chỉ các mẫu đạt **100% `VERIFIED`**, đủ 4 mục và đúng khung 250–400 từ mới được đưa vào tập Train.
+- **Audit thủ công:** Nhóm chọn ngẫu nhiên **15–20%** số mẫu Silver Train để con người kiểm tra chéo theo rubric và báo cáo tỷ lệ nhiễu ước lượng trong báo cáo cuối kỳ.
 
-### 1.2. Tập Validation (4 mẫu) & Tập Test (4 mẫu)
-- **Gán nhãn mù đôi (Double-blind annotation):** 2 thành viên gán nhãn độc lập trên cùng một tài liệu. Tuyệt đối **không** xem, trao đổi hoặc tham khảo kết quả của nhau trong quá trình làm việc.
-- **Đối chiếu và đóng băng (Adjudication & Freeze):** TV4 thu thập cả 2 bản gán nhãn, đối chiếu từng trường (`facts`, `gold_extractive_ids`, `gold_summary`), xử lý các điểm khác biệt dựa trên tài liệu gốc và quy chuẩn trong tài liệu này. Sau khi hoàn tất, TV4 tiến hành **đóng băng nhãn (freeze)** trước khi chạy đánh giá cuối cùng. Không ai được phép chỉnh sửa tập Validation/Test sau khi đã đóng băng.
+### 1.2. Tập Validation (~30 mẫu) & Tập Test (30–50 mẫu, tối thiểu 30 — 100% Gold)
+- **Gán nhãn mù đôi (Double-blind annotation — bắt buộc cho tập Test):** 2 thành viên gán nhãn độc lập trên cùng một tài liệu (mỗi thành viên trong nhóm 5 người phụ trách gán chính 6 mẫu + kiểm chéo 6 mẫu). Tuyệt đối **không** xem, trao đổi hoặc tham khảo kết quả của nhau trong quá trình làm việc.
+- **Đối chiếu và đóng băng (Adjudication & Freeze):** TV4 thu thập cả 2 bản gán nhãn, đối chiếu từng trường (`facts`, `gold_extractive_ids`, `gold_summary`), tính Cohen's Kappa, xử lý các điểm khác biệt dựa trên tài liệu gốc và quy chuẩn trong tài liệu này. Sau khi hoàn tất, TV4 tiến hành **đóng băng nhãn (freeze SHA-256)** trước khi chạy đánh giá M0–M5. Tuyệt đối không dùng bản sinh tự động chưa qua người kiểm định làm nhãn Test, và không ai được phép chỉnh sửa tập Validation/Test sau khi đã đóng băng.
 
 ### 1.3. Quy tắc sử dụng LLM / BARTpho tạo nháp
 - Cho phép sử dụng LLM hoặc mô hình BARTpho để tạo bản nháp gợi ý nhằm tăng tốc độ gán nhãn cho tập Train.

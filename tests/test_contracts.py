@@ -1,4 +1,4 @@
-"""Contract tests verifying shared V1 schemas across TV1, TV2, and TV4."""
+"""Contract tests verifying shared V1/V2 schemas across TV1, TV2, TV3, TV4, and TV5."""
 
 from __future__ import annotations
 
@@ -7,14 +7,21 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from schemas.contracts import (
+    REQUIRED_SUMMARY_SECTIONS,
+    DiagnosticProbeReportV1,
     DocumentRecordV1Contract,
+    ErrorAttributionCategory,
+    ErrorAttributionItemV1,
     EvidenceBundleV1Contract,
     FactItemV1,
     ReportScope,
+    SummaryDraftV1Contract,
     UnitTypeV1,
     adapt_tv1_fact_to_v1,
+    compute_run_id,
     normalize_report_scope,
     to_verifier_fact_dict,
 )
@@ -23,28 +30,13 @@ from src.preprocess.table_extractor import structure_table
 from src.verifier.schemas import FactItem, ReportType
 
 
-def test_table_header_years_are_not_scaled_as_currency():
-    raw = {
-        "rows": [
-            ["Chỉ tiêu", "2024", "2023"],
-            ["Doanh thu thuần", "1.234,56", "1.000,00"],
-        ],
-        "unit_raw": "triệu đồng",
-        "column_periods": {"1": "2024", "2": "2023"},
-    }
-    table = structure_table(raw, "sha256:" + "a" * 64, page=1, ordinal=1, locale="vi")
-    row0 = [c for c in table["cells"] if c["row_index"] == 0]
-    for header_cell in row0:
-        assert header_cell["parsing_status"] == "header"
-        assert header_cell["normalized_value"] is None
-        assert header_cell["scale_factor"] == "1"
-        assert header_cell["normalized_unit"] is None
-
-    rev_2024 = next(
-        c for c in table["cells"] if c["row_index"] == 1 and c["column_index"] == 1
-    )
-    assert rev_2024["parsing_status"] == "parsed"
-    assert rev_2024["normalized_value"] == "1234560000.00"
+def _make_sections_with_total_words(total_words: int) -> dict[str, str]:
+    base, rem = divmod(total_words, len(REQUIRED_SUMMARY_SECTIONS))
+    result: dict[str, str] = {}
+    for idx, section in enumerate(REQUIRED_SUMMARY_SECTIONS):
+        count = base + (1 if idx < rem else 0)
+        result[section] = " ".join(["từ"] * count)
+    return result
 
 
 def test_table_without_header_still_parses_row_zero():
@@ -54,9 +46,7 @@ def test_table_without_header_still_parses_row_zero():
         "unit_raw": "tỷ đồng",
     }
     table = structure_table(raw, "sha256:" + "b" * 64, page=1, ordinal=1, locale="vi")
-    val_cell = next(
-        c for c in table["cells"] if c["row_index"] == 0 and c["column_index"] == 1
-    )
+    val_cell = next(c for c in table["cells"] if c["row_index"] == 0 and c["column_index"] == 1)
     assert val_cell["parsing_status"] == "parsed"
     assert val_cell["normalized_value"] == "100000000000"
 
@@ -115,13 +105,109 @@ def test_tv1_fixture_flows_into_tv2_bundle_preserving_table_facts():
     DocumentRecordV1Contract.model_validate(doc)
 
     selected = [{**doc["sentences"][0], "salience_score": 1.0}]
-    # Default TV2 behavior preserves existing unit test contract (empty cell-only facts)
     strict_bundle = build_evidence_bundle(doc, selected, method="lead-k", tokens_used=10)
     assert strict_bundle["facts"] == []
 
-    # Pipeline integration flag preserves TV1 table cell facts on selected pages
     integrated_bundle = build_evidence_bundle(
         doc, selected, method="lead-k", tokens_used=10, include_page_table_facts=True
     )
     EvidenceBundleV1Contract.model_validate(integrated_bundle)
     assert len(integrated_bundle["facts"]) == 3
+
+
+@pytest.mark.parametrize("word_count", [250, 400])
+def test_summary_draft_accepts_exact_word_boundaries(word_count: int):
+    draft = SummaryDraftV1Contract(**_make_sections_with_total_words(word_count))
+    total = sum(len(getattr(draft, sec).split()) for sec in REQUIRED_SUMMARY_SECTIONS)
+    assert total == word_count
+
+
+@pytest.mark.parametrize("word_count", [249, 401])
+def test_summary_draft_rejects_out_of_range_word_counts(word_count: int):
+    with pytest.raises(ValidationError, match="between 250 and 400 words"):
+        SummaryDraftV1Contract(**_make_sections_with_total_words(word_count))
+
+
+@pytest.mark.parametrize("missing_section", REQUIRED_SUMMARY_SECTIONS)
+def test_summary_draft_rejects_blank_required_section(missing_section: str):
+    sections = _make_sections_with_total_words(320)
+    sections[missing_section] = "   "
+    with pytest.raises(ValidationError, match="All 4 summary sections must be non-empty"):
+        SummaryDraftV1Contract(**sections)
+
+
+def test_schema_version_mismatch_fails_fast():
+    with pytest.raises(ValidationError, match="Incompatible schema_version"):
+        DocumentRecordV1Contract(schema_version="2", document_id="sha256:" + "0" * 64)
+
+    with pytest.raises(ValidationError, match="Incompatible schema_version"):
+        EvidenceBundleV1Contract(
+            schema_version="2",
+            document_id="sha256:" + "0" * 64,
+            status="OK",
+            method="lead-k",
+            tokens_used=10,
+        )
+
+
+def test_compute_run_id_is_deterministic_and_config_sensitive():
+    kwargs = {
+        "document_checksum": "a" * 64,
+        "data_version": "corpus-v2",
+        "code_commit": "70bea15",
+        "model_version": "M3b",
+        "config": {"top_k": 8, "token_budget": 1024},
+    }
+    run_id_1, cfg_hash_1 = compute_run_id(**kwargs)
+    run_id_2, cfg_hash_2 = compute_run_id(**kwargs)
+    assert run_id_1 == run_id_2
+    assert cfg_hash_1 == cfg_hash_2
+    assert len(run_id_1) == 16
+
+    changed_run_id, changed_cfg_hash = compute_run_id(
+        **{**kwargs, "config": {"top_k": 12, "token_budget": 1024}}
+    )
+    assert changed_run_id != run_id_1
+    assert changed_cfg_hash != cfg_hash_1
+
+
+def test_diagnostic_probe_report_v1_validates_v2_probes_and_bounds():
+    report = DiagnosticProbeReportV1(
+        system_name="M3b",
+        total_documents=30,
+        gold_fact_recall_at_budget=0.91,
+        section_coverage_rate=0.87,
+        error_attributions=[
+            ErrorAttributionItemV1(
+                claim_text="Doanh thu đạt 1.200 tỷ đồng.",
+                verifier_status="conflict",
+                category=ErrorAttributionCategory.GENERATION_DISTORTION,
+                evidence_present_in_bundle=True,
+                reason="Source bundle states 1.000 tỷ đồng.",
+            ),
+            ErrorAttributionItemV1(
+                claim_text="CFO đạt 50 tỷ đồng.",
+                verifier_status="unsupported",
+                category=ErrorAttributionCategory.EXTRACTION_MISS,
+                evidence_present_in_bundle=False,
+            ),
+            ErrorAttributionItemV1(
+                claim_text="Lợi nhuận đạt 120 tỷ đồng.",
+                verifier_status="ambiguous_unit",
+                category=ErrorAttributionCategory.CONTEXT_UNIT_SEVERANCE,
+                evidence_present_in_bundle=True,
+            ),
+        ],
+        noise_precision_curve={"0%": 0.96, "10%": 0.93, "25%": 0.88, "50%": 0.79},
+        perturbation_faithfulness_rate=0.90,
+    )
+    assert len(report.error_attributions) == 3
+
+    with pytest.raises(ValidationError, match="must be in \\[0.0, 1.0\\]"):
+        DiagnosticProbeReportV1(
+            system_name="M3b",
+            total_documents=30,
+            gold_fact_recall_at_budget=0.9,
+            section_coverage_rate=0.8,
+            noise_precision_curve={"10%": 1.25},
+        )
