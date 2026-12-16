@@ -27,17 +27,30 @@ from src.evaluation.metrics import (
     evaluate_generator,
     evaluate_verifier,
 )
+from src.evaluation.probes import (
+    attribute_verification_errors,
+    build_noisy_bundles,
+    build_perturbed_bundles,
+    evaluate_information_bottleneck,
+    evaluate_perturbation_faithfulness,
+    summarize_noise_sensitivity,
+)
 
 __all__ = [
     "VERIFIER_LABELS",
     "aggregate_blind_evaluations",
     "analyze_error_breakdown",
+    "attribute_verification_errors",
+    "build_noisy_bundles",
+    "build_perturbed_bundles",
     "check_regression_gate",
     "compute_cohens_kappa",
     "diff_annotations",
     "evaluate_extractive_agreement",
     "evaluate_extractor",
     "evaluate_generator",
+    "evaluate_information_bottleneck",
+    "evaluate_perturbation_faithfulness",
     "evaluate_verifier",
     "evaluate_with_retry",
     "format_ablation_markdown",
@@ -45,5 +58,6 @@ __all__ = [
     "freeze_test_manifest",
     "resolve_adjudication",
     "run_ablation_comparison",
+    "summarize_noise_sensitivity",
     "verify_frozen_test",
 ]
