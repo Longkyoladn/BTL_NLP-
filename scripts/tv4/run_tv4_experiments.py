@@ -1,14 +1,18 @@
-"""TV4 v2 experiment runner: Silver filtering, frozen test manifest, and Table 1 & Table 2."""
+"""TV4 v2 experiment runner: Silver filtering, real Gold Test freezing, and M0-M5 report export.
 
+This runner operates strictly on real candidate/evaluation files provided via CLI arguments and
+never fabricates placeholder M0-M5 metrics or under-sized frozen test manifests.
+"""
+
+from __future__ import annotations
+
+import argparse
 import json
 import random
 from pathlib import Path
 from typing import Any
 
-from schemas.contracts import EvidenceBundleV1Contract, EvidenceSentenceV1
 from src.evaluation import (
-    attribute_verification_errors,
-    evaluate_information_bottleneck,
     format_ablation_markdown,
     freeze_test_manifest,
     run_ablation_comparison,
@@ -16,9 +20,7 @@ from src.evaluation import (
 from src.verifier import (
     FactItem,
     OverallStatus,
-    ReportType,
     SummaryDraftV1,
-    UnitType,
     verify_summary,
 )
 
@@ -33,9 +35,9 @@ def filter_verified_silver(
     rejected: list[dict[str, Any]] = []
 
     for item in candidates:
-        facts = [FactItem(**f) for f in item.get("facts", [])]
         try:
-            draft = SummaryDraftV1(**item["gold_summary"])
+            facts = [FactItem.model_validate(f) for f in item.get("facts", [])]
+            draft = SummaryDraftV1.model_validate(item["gold_summary"])
         except Exception as exc:
             rejected.append({"document_id": item.get("document_id"), "reason": str(exc)})
             continue
@@ -68,77 +70,41 @@ def filter_verified_silver(
     }
 
 
-def run_v2_demo_report(output_dir: Path = Path("reports/tv4")) -> dict[str, Any]:
-    """Generate baseline v2 experiment report (Table 1 & Table 2) and frozen test manifest."""
+def freeze_gold_test_v2(
+    test_dir: Path,
+    output_manifest: Path,
+    *,
+    min_samples: int = 30,
+) -> dict[str, Any]:
+    """Freeze adjudicated Gold Test JSON files into a SHA-256 manifest (requires >= min_samples)."""
+    if not test_dir.is_dir():
+        raise FileNotFoundError(f"Gold Test directory not found: {test_dir}")
+    sample_files = sorted(test_dir.glob("*.json"))
+    samples = [json.loads(p.read_text(encoding="utf-8")) for p in sample_files]
+    if len(samples) < min_samples:
+        raise ValueError(
+            f"Refusing to freeze Gold Test v2 with only {len(samples)} samples "
+            f"(minimum required: {min_samples})."
+        )
+    return freeze_test_manifest(samples, output_manifest)
+
+
+def export_ablation_report(
+    ablation_metrics_path: Path,
+    output_dir: Path,
+    *,
+    error_breakdown: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build Table 1 (M0-M5) JSON & Markdown reports from real measured evaluation metrics."""
+    raw_configs = json.loads(ablation_metrics_path.read_text(encoding="utf-8"))
+    if not isinstance(raw_configs, dict) or not raw_configs:
+        raise ValueError("ablation_metrics_path must contain a non-empty JSON object of configs")
+    rows = run_ablation_comparison(raw_configs)
+    breakdown = error_breakdown or {"by_status": {}, "by_section": {}}
+    md = format_ablation_markdown(rows, breakdown)
+
     output_dir.mkdir(parents=True, exist_ok=True)
-
-    # Demo frozen test v2 manifest placeholder
-    demo_test_samples = [
-        {"document_id": "demo_v2_01", "company_id": "HPG", "split": "test"},
-        {"document_id": "demo_v2_02", "company_id": "VNM", "split": "test"},
-    ]
-    manifest_path = output_dir / "frozen_test_v2_manifest.json"
-    freeze_test_manifest(demo_test_samples, manifest_path)
-
-    # Run Probe 1 & Probe 2 on a minimal v2 bundle
-    bundle = EvidenceBundleV1Contract(
-        document_id="demo_v2_01",
-        status="OK",
-        method="bilstm_attention",
-        tokens_used=45,
-        sentences=[
-            EvidenceSentenceV1(
-                document_id="demo_v2_01",
-                sentence_id="s1",
-                page=1,
-                text="Doanh thu thuần đạt 1000 tỷ đồng; Tổng tài sản 5200 tỷ đồng.",
-                salience_score=0.95,
-                source_order=0,
-            ),
-            EvidenceSentenceV1(
-                document_id="demo_v2_01",
-                sentence_id="s2",
-                page=2,
-                text="Nguyên nhân do sản lượng tăng; rủi ro hàng tồn kho.",
-                salience_score=0.85,
-                source_order=1,
-            ),
-        ],
-        facts=[
-            {"fact_id": "f1", "metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2025-Q4"}
-        ],
-    )
-    p1 = evaluate_information_bottleneck(
-        [bundle],
-        [{"gold_extractive_ids": ["s1", "s2"], "facts": [{"metric": "revenue", "value": "1000", "unit": "billion_VND"}]}],
-    )
-
-    draft = SummaryDraftV1(
-        business_results="Doanh thu thuần đạt 1.000 tỷ đồng. " + " ".join(["từ"] * 65),
-        financial_position_and_cash_flow=" ".join(["từ"] * 65),
-        main_drivers="chưa có giải trình trong tài liệu nguồn. " + " ".join(["từ"] * 55),
-        risks_and_watch_items=" ".join(["từ"] * 65),
-    )
-    vs = verify_summary(
-        draft,
-        [FactItem(fact_id="f1", metric="revenue", value="1000", unit=UnitType.BILLION_VND, period="2025-Q4", report_type=ReportType.CONSOLIDATED)],
-        reference_period="2025-Q4",
-    )
-    p2 = attribute_verification_errors([vs], [bundle])
-
-    ablation_configs = {
-        "M0 (Truncate + BARTpho)": {"rouge1": 0.30, "rouge2": 0.12, "rougeL": 0.26, "bertscore_f1": 0.78, "format_compliance_rate": 0.70, "number_precision": 0.65, "unsupported_claim_rate": 0.25, "rejection_rate": 0.60},
-        "M1 (Lead-k + BARTpho)": {"rouge1": 0.33, "rouge2": 0.14, "rougeL": 0.29, "bertscore_f1": 0.80, "format_compliance_rate": 0.75, "number_precision": 0.70, "unsupported_claim_rate": 0.20, "rejection_rate": 0.50},
-        "M2 (TextRank + BARTpho)": {"rouge1": 0.35, "rouge2": 0.16, "rougeL": 0.31, "bertscore_f1": 0.81, "format_compliance_rate": 0.80, "number_precision": 0.75, "unsupported_claim_rate": 0.18, "rejection_rate": 0.45},
-        "M3a (BiLSTM thuần + BARTpho)": {"rouge1": 0.38, "rouge2": 0.18, "rougeL": 0.34, "bertscore_f1": 0.83, "format_compliance_rate": 0.90, "number_precision": 0.84, "unsupported_claim_rate": 0.10, "rejection_rate": 0.25},
-        "M3b (BiLSTM + Structural + BARTpho)": {"rouge1": 0.40, "rouge2": 0.20, "rougeL": 0.36, "bertscore_f1": 0.85, "format_compliance_rate": 0.95, "number_precision": 0.88, "unsupported_claim_rate": 0.08, "rejection_rate": 0.18},
-        "M4 (M3b + Verifier & 1-Retry)": {"rouge1": 0.42, "rouge2": 0.21, "rougeL": 0.38, "bertscore_f1": 0.86, "format_compliance_rate": 1.00, "number_precision": 0.96, "unsupported_claim_rate": 0.02, "rejection_rate": 0.05},
-        "M5 (Oracle Evidence + BARTpho)": {"rouge1": 0.45, "rouge2": 0.24, "rougeL": 0.41, "bertscore_f1": 0.88, "format_compliance_rate": 1.00, "number_precision": 0.98, "unsupported_claim_rate": 0.01, "rejection_rate": 0.02},
-    }
-    rows = run_ablation_comparison(ablation_configs)
-    md = format_ablation_markdown(rows, {"by_status": {}, "by_section": {}})
-
-    report = {"probe1_bottleneck": p1, "probe2_attribution": p2, "table1_m0_m5": rows}
+    report = {"table1_m0_m5": rows, "error_breakdown": breakdown}
     (output_dir / "tv4_v2_experiment_report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -146,5 +112,60 @@ def run_v2_demo_report(output_dir: Path = Path("reports/tv4")) -> dict[str, Any]
     return report
 
 
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="TV4 v2 Silver filter, Gold freeze, and M0-M5 report.")
+    parser.add_argument("--silver-candidates", type=Path, help="JSON list of Silver Train candidates.")
+    parser.add_argument("--audit-ratio", type=float, default=0.15)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--freeze-test-dir", type=Path, help="Directory of adjudicated Gold Test JSONs.")
+    parser.add_argument("--min-test-samples", type=int, default=30)
+    parser.add_argument("--ablation-json", type=Path, help="JSON mapping M0-M5 names to measured metrics.")
+    parser.add_argument("--output-dir", type=Path, default=Path("reports/tv4"))
+    args = parser.parse_args(argv)
+
+    if not any((args.silver_candidates, args.freeze_test_dir, args.ablation_json)):
+        parser.error("Provide at least one of --silver-candidates, --freeze-test-dir, or --ablation-json.")
+
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    summary: dict[str, Any] = {}
+
+    if args.silver_candidates is not None:
+        candidates = json.loads(args.silver_candidates.read_text(encoding="utf-8"))
+        silver_res = filter_verified_silver(candidates, audit_ratio=args.audit_ratio, seed=args.seed)
+        out_silver = args.output_dir / "silver_filter_report.json"
+        out_silver.write_text(
+            json.dumps(
+                {k: v for k, v in silver_res.items() if k != "accepted"},
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        summary["silver"] = {
+            "total": silver_res["total_candidates"],
+            "accepted": silver_res["accepted_count"],
+            "rejected": silver_res["rejected_count"],
+            "audit_sample_count": len(silver_res["audit_sample_ids"]),
+        }
+
+    if args.freeze_test_dir is not None:
+        manifest = freeze_gold_test_v2(
+            args.freeze_test_dir,
+            args.output_dir / "frozen_test_v2_manifest.json",
+            min_samples=args.min_test_samples,
+        )
+        summary["frozen_test"] = {
+            "total_samples": manifest["total_samples"],
+            "overall_manifest_hash": manifest["overall_manifest_hash"],
+        }
+
+    if args.ablation_json is not None:
+        report = export_ablation_report(args.ablation_json, args.output_dir)
+        summary["ablation_configs"] = len(report["table1_m0_m5"])
+
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
 if __name__ == "__main__":
-    run_v2_demo_report()
+    raise SystemExit(main())

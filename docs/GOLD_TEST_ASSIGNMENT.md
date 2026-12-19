@@ -3,8 +3,8 @@
 **Phụ trách điều phối & phân xử:** Verification & Evaluation Lead (TV4)  
 **Tài liệu hướng dẫn chuẩn:** [`docs/ANNOTATION_GUIDELINE.md`](./ANNOTATION_GUIDELINE.md)  
 **Hiện trạng dữ liệu trên repo:**
-- Hiện tại trên repo mới có manifest cũ [`configs/data/corpus_24_manifest.json`](../configs/data/corpus_24_manifest.json) (4 mẫu test `VNM`, `VIC`) và danh sách công ty phi tài chính VN100 tại [`configs/data/vn100_non_financial_snapshot.json`](../configs/data/vn100_non_financial_snapshot.json).
-- Ngay khi TV1 chốt danh sách 30 `report_id` / `company_id` của tập Gold Test v2 (đặt trong `data/corpus-v2/test/`), các thành viên điền đúng mã theo khung xoay vòng dưới đây.
+- Manifest Corpus v2 đã được merge vào `main` tại [`configs/data/corpus_v2_manifest.json`](../configs/data/corpus_v2_manifest.json) (360 báo cáo phi tài chính VN100; 351 đóng gói cục bộ trong 2 ZIP, gồm **41 ứng viên test** thuộc 10 công ty tách biệt hoàn toàn với train/validation).
+- Đề xuất 30 mẫu mục tiêu (`proposed_test_cohort.target`) và 11 mẫu dự phòng (`reserve`) nằm tại [`reports/corpus_v2_readiness.json`](../reports/corpus_v2_readiness.json). Sau khi nhóm chốt chính thức danh sách 30 `sample_key` Gold Test v2, điền đúng mã vào khung xoay vòng dưới đây.
 
 ---
 

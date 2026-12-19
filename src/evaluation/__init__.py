@@ -29,6 +29,7 @@ from src.evaluation.metrics import (
 )
 from src.evaluation.probes import (
     attribute_verification_errors,
+    build_diagnostic_probe_report,
     build_noisy_bundles,
     build_perturbed_bundles,
     evaluate_information_bottleneck,
@@ -41,6 +42,7 @@ __all__ = [
     "aggregate_blind_evaluations",
     "analyze_error_breakdown",
     "attribute_verification_errors",
+    "build_diagnostic_probe_report",
     "build_noisy_bundles",
     "build_perturbed_bundles",
     "check_regression_gate",
