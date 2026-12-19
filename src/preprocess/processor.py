@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from src.data.dataset_importer import verify_raw
 from src.data.manifest import checksum, digest, read_json, safe_path
 
 from .document_record import DocumentRecordV1
+from .financial_tables import SECTION_NAMES, financial_headers, page_section
 from .pdf_reader import read_pdf
 from .section_detector import detect_section
 from .sentence_splitter import split_sentences
@@ -17,6 +19,9 @@ from .text_normalizer import normalize_text, quality_warnings
 from .text_reader import read_ocr_text
 
 PROCESSING_VERSION = "tv1-0.1.0"
+OCR_CONTROL = re.compile(
+    r"<\|(?:box_end|ref_start|vision_start|txt_contd_src)\|>|</txt_contd_src\|>"
+)
 
 
 class UnreadableError(ValueError):
@@ -58,11 +63,14 @@ def corpus_eligibility(metadata: dict[str, Any], root: Path) -> list[str]:
 
 def process_document(row: dict[str, Any], root: Path, config: dict[str, Any]) -> dict[str, Any]:
     path = verify_raw(root, row)
+    v2 = bool(config.get("corpus_v2"))
     try:
         if row["format"] == "pdf":
             raw_pages = read_pdf(path, config)
         elif row["format"] == "text":
-            raw_pages = read_ocr_text(path.read_text(encoding="utf-8-sig", errors="strict"))
+            raw_pages = read_ocr_text(
+                path.read_text(encoding="utf-8-sig", errors="strict"), preserve_grid=v2
+            )
         elif row["format"] == "extracted_json":
             raw_pages = read_json(path)["pages"]
         else:
@@ -74,14 +82,14 @@ def process_document(row: dict[str, Any], root: Path, config: dict[str, Any]) ->
     tables: list[dict[str, Any]] = []
     for raw in raw_pages:
         raw_text = raw.get("raw_text", raw.get("text", ""))
-        text = normalize_text(raw_text)
+        text = normalize_text(OCR_CONTROL.sub(" ", raw_text) if v2 else raw_text)
         warnings = list(raw.get("quality_warnings", []))
         current_quality = quality_warnings(
             text, config.get("min_text_chars", 30), config.get("max_bad_ratio", 0.02)
         )
         warnings.extend(current_quality)
         page_number = raw["page"]
-        section = detect_section(text[:1500])
+        section = page_section(text) if v2 else detect_section(text[:1500])
         page = {k: v for k, v in raw.items() if k != "tables"}
         page.update(
             document_id=row["document_id"],
@@ -95,10 +103,16 @@ def process_document(row: dict[str, Any], root: Path, config: dict[str, Any]) ->
         )
         pages.append(page)
         if text:
-            sentences.extend(
-                split_sentences(text, row["document_id"], page_number, section, len(sentences))
+            page_sentences = split_sentences(
+                text, row["document_id"], page_number, section, len(sentences)
             )
+            if v2:
+                for sentence in page_sentences:
+                    sentence["section"] = SECTION_NAMES[section]
+            sentences.extend(page_sentences)
         for index, table in enumerate(raw.get("tables", []), 1):
+            if v2:
+                table = financial_headers(table, text, section, int(row["period_end"][:4]))
             structured = structure_table(
                 table, row["document_id"], page_number, index, row.get("number_locale")
             )
@@ -118,6 +132,8 @@ def process_document(row: dict[str, Any], root: Path, config: dict[str, Any]) ->
             ],
         )
     eligibility = corpus_eligibility(row, root)
+    if v2:
+        eligibility.append("V2_MEMBERSHIP_POLICY_PENDING")
     partial = any(page["status"] != "success" for page in pages)
     if any(page.get("page_provenance") == "logical_page_not_verified" for page in pages):
         eligibility.append("PAGE_PROVENANCE_PENDING")
@@ -144,6 +160,7 @@ def process_document(row: dict[str, Any], root: Path, config: dict[str, Any]) ->
                 "source_url",
                 "period_end_evidence",
                 "source_path",
+                "downloaded_at",
             )
         },
         pages=pages,
@@ -173,7 +190,7 @@ def process_document(row: dict[str, Any], root: Path, config: dict[str, Any]) ->
             )
         },
     ).to_dict()
-    record["processing_version"] = PROCESSING_VERSION
+    record["processing_version"] = "tv1-corpus-v2" if v2 else PROCESSING_VERSION
     record["config_hash"] = digest(config)
     record["normalized_checksum"] = digest([page["text"] for page in pages])
     # Cells remain candidates with source labels; no calculated or gold facts.

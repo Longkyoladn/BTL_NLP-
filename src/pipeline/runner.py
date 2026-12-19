@@ -2,7 +2,7 @@
 
 Provides:
 - Real integration with TV2 extractor baselines/model and TV4 numerical verifier.
-- A deterministic mock generator fallback until TV3 BARTpho is merged (§6.1).
+- A deterministic mock generator and an opt-in TV3 BARTpho adapter.
 - Automatic 1-retry safety gate with verifier feedback (§4.2).
 - Deterministic `run_id` and audit metadata (§4.3, §9.2).
 """
@@ -15,7 +15,7 @@ import subprocess
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Literal, Optional
 
 from schemas.contracts import (
     SCHEMA_VERSION,
@@ -39,6 +39,8 @@ class PipelineConfig:
     tolerance_ratio: str = "0.01"
     reference_period: Optional[str] = None
     model_version: str = "extractor:lead-k+generator:mock-v1+verifier:v1"
+    generator_backend: Literal["mock", "bartpho"] = "mock"
+    generator_config: Optional[str] = None
 
 
 @dataclass
@@ -317,8 +319,32 @@ def run_pipeline(
     generator: Optional[GeneratorFn] = None,
 ) -> PipelineResult:
     """Execute DocumentRecordV1 -> EvidenceBundleV1 -> SummaryDraftV1 -> VerifiedSummaryV1."""
+    from src.models.generator import BartphoGenerator, GenerationError, GeneratorConfig
+
     cfg = config or PipelineConfig()
-    gen_fn = generator or default_mock_generator
+    gen_fn: GeneratorFn
+    if generator is not None:
+        gen_fn = generator
+    elif cfg.generator_backend == "bartpho":
+        try:
+            generator_config = (
+                GeneratorConfig.from_json(Path(cfg.generator_config))
+                if cfg.generator_config
+                else GeneratorConfig()
+            )
+        except (ValueError, OSError) as exc:
+            raise GenerationError(str(exc)) from exc
+        gen_fn = BartphoGenerator(generator_config)
+    elif cfg.generator_backend == "mock":
+        gen_fn = default_mock_generator
+    else:
+        raise ValueError(f"Unknown generator backend: {cfg.generator_backend}")
+    bartpho = gen_fn if isinstance(gen_fn, BartphoGenerator) else None
+    model_version = (
+        f"extractor:{cfg.extractor_method}+{bartpho.model_version}+verifier:v1"
+        if bartpho is not None
+        else cfg.model_version
+    )
 
     # 1. Fail-fast contract validation on input DocumentRecordV1
     doc_contract = DocumentRecordV1Contract.model_validate(document)
@@ -358,7 +384,7 @@ def run_pipeline(
         document_checksum=doc_checksum,
         data_version=str(document.get("data_version", "unversioned")),
         code_commit=_git_commit_short(),
-        model_version=cfg.model_version,
+        model_version=model_version,
         config={
             "extractor_method": cfg.extractor_method,
             "top_k": cfg.top_k,
@@ -366,17 +392,22 @@ def run_pipeline(
             "max_retries": cfg.max_retries,
             "seed": cfg.seed,
             "tolerance_ratio": cfg.tolerance_ratio,
+            "reference_period": cfg.reference_period,
+            "generator_backend": "bartpho" if bartpho is not None else cfg.generator_backend,
+            "generator_config": bartpho.audit_config() if bartpho is not None else None,
         },
     )
     audit = RunAuditMetadataV1(
         run_id=run_id,
         code_commit=_git_commit_short(),
         data_version=str(document.get("data_version", "unversioned")),
-        model_version=cfg.model_version,
+        model_version=model_version,
         config_hash=config_hash,
         seed=cfg.seed,
         warnings=warnings,
     ).model_dump(mode="json")
+    if bartpho is not None:
+        audit["generator"] = bartpho.last_run
 
     result = PipelineResult(
         document_id=doc_contract.document_id,
