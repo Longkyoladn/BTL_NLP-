@@ -50,7 +50,15 @@ def find_duplicates(
         raw_equal = a["provenance"]["sha256"] == b["provenance"]["sha256"]
         content_equal = a["normalized_checksum"] == b["normalized_checksum"]
         first, second = signatures[left], signatures[right]
-        similarity = len(first & second) / len(first | second) if first | second else 0.0
+        total = len(first) + len(second)
+        if (
+            not raw_equal
+            and not content_equal
+            and min(len(first), len(second)) < threshold * max(len(first), len(second))
+        ):
+            continue
+        intersection = len(first & second)
+        similarity = intersection / (total - intersection) if total else 0.0
         if raw_equal or content_equal or similarity >= threshold:
             reason = (
                 "raw_checksum"
