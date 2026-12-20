@@ -1,102 +1,118 @@
-# Module dữ liệu TV1
+# TV1 V2
 
-Module chạy CPU, hỗ trợ Windows/Linux/Colab, không gọi model, generator hay verifier. Producer contract đang là đề xuất. Dữ liệu hiện có chỉ phục vụ thử nghiệm cục bộ; không được coi là corpus huấn luyện chính thức.
+Branch `feat/tv1-corpus-v2-scale` dựa trên `origin/main` tại `97ecaf6dc60d2bcd62ed0c9559a9af80be3f667f`. Worktree tại `data/worktrees/corpus-v2` của repo gốc. Kết quả tv1-v2-fe90287adcf47561 ở `data/corpus-v2` của repo gốc. Xem [FINAL_REPORT.md](FINAL_REPORT.md) để biết trạng thái và danh sách file commit.
 
-## Cài đặt trên Windows PowerShell
+### Tái tạo với raw cache hiện có
 
-Chạy tại repository root. Máy hiện tại có Python 3.12 nhưng alias `python` của Windows Store có thể không chạy trong sandbox; dùng `py -3.12` để tạo môi trường, sau đó gọi trực tiếp interpreter của venv. Không cần activate hoặc sửa ExecutionPolicy.
-
-```powershell
-py -3.12 -m venv .venv-tv1
-.\.venv-tv1\Scripts\python.exe -m pip install --timeout 120 -r requirements-tv1.txt
-.\.venv-tv1\Scripts\python.exe -m src.data --help
-```
-
-Dependencies riêng, không thay lock chung: pdfplumber MIT để lấy text/bbox/bảng; transitive pdfminer.six MIT, Pillow HPND và PDFium renderer pypdfium2 Apache-2.0/BSD; pytest MIT/pytest-cov MIT để test/coverage, ruff MIT/Apache-2.0 và mypy MIT để kiểm code. Không tải framework học sâu. Môi trường thực tế ghi trong `reports/tv1/verification.json`; dung lượng venv là cục bộ, không đưa lên Git.
-
-## Tạo pilot và chạy từng bước
-
-JSON config được chọn để dùng standard library, không cần YAML parser. Đường dẫn tương đối được tính từ thư mục làm việc; chạy các lệnh từ repo root. `--root` ghi đè nơi lưu dữ liệu. Chỉ chạy một acquisition job trên mỗi root để bảo toàn event log/cap nguồn.
+Từ worktree V2, với Python 3.12 và dependencies theo CI:
 
 ```powershell
-.\.venv-tv1\Scripts\python.exe -m src.data audit-sources
-.\.venv-tv1\Scripts\python.exe -m scripts.tv1.prepare_pilot
-.\.venv-tv1\Scripts\python.exe -m src.data download --limit 20 --dry-run
-.\.venv-tv1\Scripts\python.exe -m src.data download --limit 20
-.\.venv-tv1\Scripts\python.exe -m src.data preprocess --limit 20
-.\.venv-tv1\Scripts\python.exe -m src.data validate
-.\.venv-tv1\Scripts\python.exe -m src.data deduplicate
-.\.venv-tv1\Scripts\python.exe -m src.data stats
-.\.venv-tv1\Scripts\python.exe -m src.data prepare-annotation
+python -m scripts.annotation.build_corpus_24 --manifest configs/data/corpus_v2_manifest.json --output-root ../../../data/corpus-v2 --skip-download
 ```
 
-Sau khi đánh giá pilot 20, giới hạn tối đa **100** report text đã được người dùng duyệt cho phiên này:
+Lệnh dùng raw index đã kiểm checksum và xuất `corpus_v2_build_report.json` tại dataset root. Build có thể trả exit 1 khi có ứng viên bị loại. `processed/<split>` và `annotation_packets/<split>/<sample>` ở cùng root. Mỗi packet có `fact_sheet.json`, `reading_guide.md` và annotation slots. Chạy trên root trống với quyền tải phù hợp bằng cách bỏ `--skip-download`.
 
 ```powershell
-.\.venv-tv1\Scripts\python.exe -m src.data download --limit 100
-.\.venv-tv1\Scripts\python.exe -m src.data build --limit 100 --exploratory
-.\.venv-tv1\Scripts\python.exe -m scripts.tv1.verify_artifacts --label pilot100
+python -m pytest -q tests/tv1/test_corpus_v2.py
 ```
 
-`build` chỉ điều phối tầng dữ liệu TV1. Nó lưu preprocessing/validation/dedup/EDA/annotation trước khi trả nonzero nếu có input/schema lỗi. Với corpus hiện tại 99/100 record hợp schema, vì vậy nonzero là hành vi mong muốn: không bỏ mẫu thiếu ngày để làm đẹp kết quả. `--exploratory` tạo gate BLOCKED cho corpus chính, không tạo train/validation/test.
 
-## Import thủ công
+## Quick Start dành cho TV2
 
-Chuẩn bị source record có URL/terms/accessed_at, license hoặc quyền sử dụng cụ thể, approval_reference và allowed_formats; metadata có company_id, report_type, period_end, source_url và các thông tin đã xác minh. Giá trị chưa xác minh để null. Thêm nguồn hợp lệ vào một file cấu hình riêng của bạn; không dùng source ViFinQA để nhập QA/JSON/PDF ngoài phạm vi quyền dùng.
+Trước khi PR được merge, dùng một checkout riêng của nhánh bàn giao để giữ công việc trên nhánh TV2. Sau khi merge, dùng `git fetch origin` và tích hợp `origin/main` theo quy trình của nhánh TV2.
 
 ```powershell
-.\.venv-tv1\Scripts\python.exe -m src.data import --config configs/data/pilot.json --file path/to/report.txt --metadata path/to/metadata.json --source-id your_approved_source
+git fetch origin
+git worktree add --detach ../tv2-tv1-inputs origin/feat/tv1-corpus-v2-scale
+Set-Location ../tv2-tv1-inputs
+python -m pip install -e '.[tv2]'
 ```
 
-Lệnh mẫu có placeholder; source/file của bạn phải có thật. Có thể import PDF, TXT hoặc JSON có `pages: [{page, raw_text, extraction_method, tables: [...]}]`. Xem fixture synthetic tại `tests/tv1/fixtures/extracted.json` cho dạng bảng. Importer giữ raw theo SHA-256, không sửa raw.
+Sau khi nhánh được chia sẻ qua Git, đứng tại thư mục repo và dùng Python 3.12. Chọn ZIP được phép tiếp nhận và đặt ở `data/incoming/` của checkout. Trong workspace TV1, hai ZIP nằm ở `data/releases/` của repo gốc. Gói train/validation có 310 báo cáo, gói test có 41 báo cáo và được tiếp nhận riêng. Quyền hiện hành chỉ bao phủ xử lý cục bộ. Cần xác nhận kênh và quyền phân phối trước khi chuyển dataset cho nhóm.
 
-## PDF và OCR
+**PowerShell**
 
 ```powershell
-.\.venv-tv1\Scripts\python.exe -m src.data download --config configs/data/tinix_pdf_probe.json --limit 1
-.\.venv-tv1\Scripts\python.exe -m src.data preprocess --config configs/data/tinix_pdf_probe.json --limit 1
-.\.venv-tv1\Scripts\python.exe -m src.data stats --config configs/data/tinix_pdf_probe.json
+python -S -m scripts.tv1.corpus_v2_artifact --receive 'data/incoming/tv1-v2-fe90287adcf47561-preparation.zip' --sha256 '773fad746a44a1c7812338b47ab4bbe90ff96e2d76629ef919344517a15356ba' --output 'data/received-v2/preparation'
 ```
 
-Probe TiniX hiện là scan và trả UNREADABLE khi thiếu engine. Probe Hòa Phát trong `pdf_probe.json` đã xác định đúng URL nhưng robots.txt HTTP 403; downloader chặn, không bypass. Không coi thử nghiệm OCR text nhập sẵn là kiểm thử PDF/OCR thành công.
-
-OCR dùng Tesseract **cục bộ**, ngôn ngữ `vie+eng`, DPI/timeout/pixel cap cấu hình được. Windows: cài Tesseract từ nguồn phân phối bạn tin cậy, cài `vie.traineddata` và `eng.traineddata`, thêm executable vào PATH, xác nhận bằng `tesseract --version` và `tesseract --list-langs`. Không tự cài công cụ hệ thống trong phiên này. Khi thêm engine, runtime identity thay đổi và tạo version dữ liệu mới. Tesseract Apache-2.0; không gửi ảnh lên cloud.
-
-PDF có text tốt không OCR; trang text quá ngắn/lỗi encoding được thử fallback. Nếu tất cả trang không dùng được, giữ failure manifest và không sinh record rỗng. Bảng PDF hiện dùng đường kẻ; không bảo đảm bảng không đường kẻ/scan. Bảng OCR HTML có merged cells giữ markup gốc và cảnh báo, không tự khôi phục cell.
-
-## Split, leakage và version
+Người phụ trách test dùng lệnh riêng sau khi nhận đúng ZIP.
 
 ```powershell
-.\.venv-tv1\Scripts\python.exe -m src.data split
+python -S -m scripts.tv1.corpus_v2_artifact --receive 'data/incoming/tv1-v2-fe90287adcf47561-test-inputs.zip' --sha256 'b1aa724b953e0f39f22c54b97d6ef2e9f8c781c0f81ccedc306c860c9ceb7fbe' --output 'data/received-v2/test-inputs'
 ```
 
-Trên pilot hiện tại lệnh này **phải thất bại**: metadata chỉ số/ngành chưa xác minh và có record lỗi schema. Khi đủ corpus chính, cung cấp snapshot đúng kỳ có checksum/source_url/index_group/effective_from/effective_to/company_ids; mọi nhóm công ty, parent/related report, revision, checksum và near duplicate được nối trước khi chia. Cần ít nhất ba nhóm độc lập. HNX bị giữ ngoài corpus chính. Artifact split nằm trong version + hash của quyết định chia; immutable, không ghi đè test cũ. Việc đóng băng nhãn/test chính thức thuộc TV4/TV5.
+**Google Colab**
 
-Version gắn raw manifest semantic checksum + config + processing/schema version + git commit + hash source TV1 + runtime PDF/OCR. Timestamp nằm trong event/run metadata. Resume luôn kiểm raw/record checksums. Chạy lại cùng input/config/code giữ version và nội dung; code/config thay đổi tạo version mới. Không chạy đồng thời writer vào cùng root. Jaccard chính xác giới hạn 500 tài liệu; cần audit MinHash/LSH trước corpus 1.000+.
+Mở checkout nhánh bàn giao và cài `.[tv2]` bằng `%pip install -e '.[tv2]'` nếu thiếu dependency. Đặt Preparation ZIP đã nhận qua kho nội bộ được phê duyệt vào `data/incoming/`. Chạy cell từ checkout. Mỗi lần nhận cần đích mới.
 
-## Kiểm thử
+```python
+from pathlib import Path
+import subprocess
+import sys
 
-```powershell
-.\.venv-tv1\Scripts\python.exe -m pytest tests/tv1 -q --cov=src.data --cov=src.preprocess --cov-report=term-missing
-.\.venv-tv1\Scripts\python.exe -m ruff check --isolated --select E4,E7,E9,F,I src/data src/preprocess scripts/tv1 tests/tv1
-.\.venv-tv1\Scripts\python.exe -m ruff format --isolated --line-length 100 --check src/data src/preprocess scripts/tv1 tests/tv1
-.\.venv-tv1\Scripts\python.exe -m mypy --namespace-packages --explicit-package-bases --ignore-missing-imports src/data src/preprocess scripts/tv1
+repo = Path.cwd()
+archive = repo / 'data/incoming/tv1-v2-fe90287adcf47561-preparation.zip'
+destination = repo / 'data/received-v2/preparation'
+subprocess.run([
+    sys.executable, '-S', '-m', 'scripts.tv1.corpus_v2_artifact',
+    '--receive', str(archive),
+    '--sha256', '773fad746a44a1c7812338b47ab4bbe90ff96e2d76629ef919344517a15356ba',
+    '--output', str(destination),
+], cwd=repo, check=True)
 ```
 
-Tất cả network trong unit test được mock; PDF kiểm thử tổng hợp có nhãn synthetic, không được tính vào pilot. `test_pdf.py` thực sự parse bytes PDF và bảng đường kẻ synthetic; OCR success trong test là mock, không phải kết quả engine thực.
+### Kiểm tra consumer TV2
 
-## Colab/Linux
+Chạy đoạn Python dưới đây từ thư mục repo sau khi nhận gói. Trên PowerShell, lưu đoạn này thành `data/check_tv2_inputs.py` rồi chạy `python -m data.check_tv2_inputs`. Trên Colab, chạy trực tiếp trong cell tiếp theo. Bộ lọc kỹ thuật giữ 277 train và 32 validation, loại `HSG_2020_annual_consolidated` do thiếu bằng chứng tại `period_end`.
 
-```bash
-python3 -m venv .venv-tv1
-.venv-tv1/bin/python -m pip install -r requirements-tv1.txt
-.venv-tv1/bin/python -m scripts.tv1.prepare_pilot
-.venv-tv1/bin/python -m src.data download --limit 20
-.venv-tv1/bin/python -m src.data build --limit 20 --exploratory
+```python
+from collections import Counter
+import json
+from pathlib import Path
+
+from src.models.extractor.dataset import ExtractorDataset, collate_windows
+from src.models.extractor.records import load_document
+from src.models.extractor.tokenizer import Vocabulary
+
+repo = Path.cwd()
+destination = repo / 'data/received-v2/preparation'
+manifest = json.loads((destination / 'artifact_manifest.json').read_text(encoding='utf-8'))
+readiness = json.loads((repo / 'reports/corpus_v2_readiness.json').read_text(encoding='utf-8'))
+eligible_keys = {
+    row['sample_key'] for row in readiness['membership_finalization']['reports']
+    if row['evidence_status'] == 'EVIDENCE_SUPPORTED'
+}
+rows = manifest['documents']
+assert set(manifest['splits']) == {'train', 'validation'}
+assert Counter(row['split'] for row in rows) == {'train': 278, 'validation': 32}
+eligible_rows = [row for row in rows if row['sample_key'] in eligible_keys]
+assert Counter(row['split'] for row in eligible_rows) == {'train': 277, 'validation': 32}
+assert all(row['sample_key'] != 'HSG_2020_annual_consolidated' for row in eligible_rows)
+
+examples = {}
+for row in eligible_rows:
+    record = load_document(destination / row['record_path'])
+    assert record['training_ready'] is False
+    assert all(sentence.get('section') for sentence in record['sentences'])
+    sheet_path = destination / row['packet_dir'] / 'fact_sheet.json'
+    sheet = json.loads(sheet_path.read_text(encoding='utf-8'))
+    assert sheet['document_id'] == record['document_id'] and sheet['counts']['resolved'] > 0
+    cells = {cell['cell_id'] for table in record['tables'] for cell in table['cells']}
+    assert all(set(fact['evidence_ids']) <= cells for fact in sheet['facts'])
+    examples.setdefault(row['split'], record)
+
+splits = {record['document_id']: split for split, record in examples.items()}
+vocabulary = Vocabulary.from_training_records(examples.values(), splits)
+for split, record in examples.items():
+    dataset = ExtractorDataset([record], vocabulary, window_size=16, overlap=4, max_tokens=32)
+    batch = collate_windows([dataset[0]])
+    assert not batch.label_mask.any()
+    print(split, tuple(batch.token_ids.shape))
 ```
 
-Nếu người vận hành chủ động cài OCR trên Colab: `apt-get install tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng`. Không mount/upload dataset sang Drive tự động. Quyền dùng hiện tại giới hạn cục bộ; cần xác nhận quyền lưu ở môi trường cloud trước khi chuyển dữ liệu thật sang Colab. Các lệnh Colab là hướng dẫn, chưa được chạy trên Linux trong phiên này.
+CLI kiểm SHA-256 của ZIP và các file bên trong trước khi mở đích. Lệnh Python và luồng đọc record đã chạy lại trên Windows. Môi trường Google Colab chưa được chạy trực tiếp trong phiên này.
 
-## Bảo vệ artifact
+TV2 đọc `record_path` theo split từ `artifact_manifest.json`. TV3 lấy `fact_sheet.json` và `reading_guide.md` theo `packet_dir`. TV4 dùng gói test riêng và danh sách `proposed_test_cohort` trong báo cáo nghiệm thu. `membership_finalization.reports` ghi kết quả `period_end` trên từng mẫu. `HSG_2020_annual_consolidated` nằm ngoài tập có căn cứ kỹ thuật. Dữ liệu chuẩn bị giữ `training_ready=false`. Preprocessing không cần chạy lại khi tiếp nhận.
 
-Session đã thêm **Git exclude cục bộ** cho `/data/`, `/.venv-tv1/`, coverage/cache, `/reports/tv1/local/`, `/tmp/`. Không đổi chính sách ignore chung/CI. Xác nhận `git check-ignore data/tv1-local/raw/...` trước khi staging thủ công; clone mới phải thiết lập exclude tương đương trước tải. Không dùng `git add .`. Đề nghị TV5 bổ sung ignore rule chuẩn. Báo cáo aggregate/checksum và fixture synthetic nhỏ có thể review trên Git; raw/processed/annotation thật giữ cục bộ, không upload.
+TV2 có thể bắt đầu thử baseline extraction, tokenization, batching không nhãn, Greedy Oracle trên fixture hoặc dữ liệu có nhãn phù hợp, và triển khai structural features cùng M3a/M3b. Supervised training chính thức cần Verified Silver và validation đã review. Xem [hướng dẫn TV2](../tv2/README.md).

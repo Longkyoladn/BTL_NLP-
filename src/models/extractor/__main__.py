@@ -35,6 +35,15 @@ def main() -> int:
     baseline.add_argument("--method", choices=("lead-k", "textrank"))
     baseline.add_argument("--top-k", type=int)
     baseline.add_argument("--token-budget", type=int)
+    oracle = commands.add_parser("oracle", help="Generate extractive labels for a Silver example")
+    oracle.add_argument("input", type=Path, help="DocumentRecordV1 JSON")
+    oracle.add_argument(
+        "annotation", type=Path, help="JSON with document_id, gold_summary and facts"
+    )
+    oracle.add_argument("--token-budget", type=int, default=1024)
+    oracle.add_argument(
+        "--tokenizer", default="vinai/bartpho-syllable", help="BARTpho name or path"
+    )
     train = commands.add_parser("train", help="Train the BiLSTM-Attention extractor")
     source = train.add_mutually_exclusive_group(required=True)
     source.add_argument("--synthetic", action="store_true", help="Use labeled synthetic smoke data")
@@ -65,6 +74,30 @@ def main() -> int:
         command.add_argument("--token-budget", type=int, default=120)
         command.add_argument("--output", type=Path)
     args = parser.parse_args()
+
+    if args.command == "oracle":
+        from .oracle import greedy_oracle
+
+        try:
+            document = load_document(args.input)
+            annotation = json.loads(args.annotation.read_text(encoding="utf-8"))
+            if annotation["document_id"] != document["document_id"]:
+                raise ValueError("Annotation and source document_id must match")
+            from transformers import AutoTokenizer
+
+            tokenizer = AutoTokenizer.from_pretrained(args.tokenizer)
+            report = greedy_oracle(
+                document,
+                annotation["gold_summary"],
+                [fact for fact in annotation["facts"] if fact["value"] not in ("", None)],
+                count_tokens=lambda text: len(tokenizer.encode(text, add_special_tokens=True)),
+                token_budget=args.token_budget,
+            )
+            report["tokenizer"] = args.tokenizer
+        except (ImportError, OSError, ValueError, TypeError, KeyError) as error:
+            parser.error(str(error))
+        print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
+        return 0 if report["status"] == "OK" else 3
 
     if args.command in ("infer", "evaluate"):
         try:

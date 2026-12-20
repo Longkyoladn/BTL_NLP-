@@ -1,53 +1,30 @@
-# Báo cáo chất lượng dữ liệu TV1
+# Chất lượng corpus TV1 V2
 
-Ngày đo: **2026-12-01**, Windows, Python 3.12.10. Bằng chứng máy đọc được: `reports/tv1/pilot20_statistics.json`, `pilot100_statistics.json`, `pilot100_validation_report.json`, `pilot100_integrity.json`, `pdf_probe_statistics.json` và `verification.json`.
+| Kiểm tra | Kết quả |
+|---|---|
+| Đã chọn / đã xử lý / qua schema / có packet | 360 / 360 / 360 / 359 |
+| Lỗi build hoặc nội dung | 1 |
+| Báo cáo xử lý `partial` | 18 |
+| Chất lượng trang trong ZIP | {'empty_text': 39, 'logical_page_not_verified': 0, 'needs_review': 40, 'total': 23915} |
+| Công ty trùng split | 0 |
+| Exact / near duplicate pairs | 0 / 0 |
+| Leakage | clean |
+| Fact Sheets có ô đủ kỳ và đơn vị | 351/359 |
+| Ô số chuẩn hóa / ô đủ kỳ và đơn vị | 82258 / 75259 |
+| Unit unresolved / period unresolved | 5969 / 2609 |
+| Evidence sai trong package kiểm lại | 0 |
+| Section trên câu | 450078 ({'CĐKT': 24924, 'KQKD': 10883, 'Khác': 195516, 'LCTT': 9638, 'Thuyết minh': 209117}) |
+| Báo cáo có fact resolved theo bảng chính | {'balance_sheet': 348, 'cash_flow_statement': 308, 'income_statement': 309} |
+| Báo cáo có tham chiếu thuyết minh trọng yếu | 263 |
 
-## Pilot 20 và mở rộng 100
+Validator kiểm cấu trúc, raw checksum và sentence spans. Gộp ô theo vị trí vật lý để số chỉ xuất hiện ở ô gốc, rồi suy kỳ/đơn vị từ header có bằng chứng. Bảng lỗi giữ HTML cùng warning. Token điều khiển OCR đã biết được bỏ khỏi text chuẩn hóa, raw vẫn giữ nguyên. Câu không nhận diện được mục có `section=Khác`. Những giới hạn còn lại gồm OCR sai ký tự/số, bảng không có cấu trúc, header bị đứt và dữ liệu thiếu căn cứ để tách kỳ hoặc đơn vị. Các lỗi nội dung và sample keys nằm trong báo cáo JSON.
 
-| Chỉ số | Pilot 20 | Pilot 100 |
-|---|---:|---:|
-| Input thực tế / attempted | 20 / 20 | 100 / 100 |
-| Records tạo ra | 20 | 100 |
-| Schema hợp lệ | 20 | 99 |
-| Schema lỗi | 0 | 1 |
-| Không tạo được record | 0 | 0 |
-| Pass / records tạo ra | 100% | 99% |
-| Pass / toàn bộ input | 100% | 99% |
-| Tài liệu partial | 1 | 19 |
-| Trang cần review | 1 | 43 |
-| Company directory IDs | 9 | 9 |
-| Training-ready | 0 | 0 |
+Tỷ lệ schema giữ mẫu số toàn bộ ứng viên. Các báo cáo bị loại qua kiểm tra nội dung, thiếu fact đủ kỳ/đơn vị hoặc bản trùng ngoài canonical không đi vào ZIP. Không đo độ chính xác OCR tuyệt đối khi chưa có gold. Bản raw và kết quả trung gian phục vụ truy vết vẫn giữ cục bộ.
 
-Sau pilot 20 đã xem chất lượng, giữ trang lỗi và metadata pending, mới tải tiếp lên 100 theo quyền người dùng. Mọi failed/invalid outcome giữ trong manifest, không lọc trước mẫu số. Bộ 100 vẫn là **thử nghiệm OCR text nhập sẵn**, không phải 100 PDF đã extract/OCR thành công.
 
-Một record lỗi schema: source path `financial_statements/FPT/2020/FPT_financial_statements_2020_separate/FPT_financial_statements_2020_separate_extracted.txt`, raw SHA-256 `1dd0cff79d5ab552f10f43f1c37d9b25b9ba0765a873e2c73d346d6a5a5685fe`. Parser chưa tìm được date string đủ căn cứ theo rule hiện tại, nên `period_end=null`. Không tự điền 31/12 từ tên file. Cần kiểm tra tài liệu nguồn và metadata này trước khi đưa vào corpus chính. `build` và `validate` trả exit code 1 đúng thiết kế, mặc dù aggregate schema pass đạt mục tiêu khởi tạo 95%.
+## Kiểm tra cuối ngày 14/12/2026
 
-## Bảng, số và provenance
-
-Pilot 100 có 6.676 table markup và 98.917 cell trong các grid đơn giản parse được. Các bảng merged/HTML không đủ điều kiện giữ markup gốc với warning và grid rỗng. Số lượng markup không được diễn giải thành số bảng đã trích hoàn chỉnh. Bảng PDF, HTML upstream và OCR engine là ba nguồn khác nhau trong extraction_method.
-
-Trạng thái parse cell: 10.285 parsed, 71.198 ambiguous, 14.658 missing, 2.776 invalid. Locale nguồn chưa đủ bằng chứng nên giữ null; không tự xem mọi dấu chấm là nghìn. Các số nguyên parse được vẫn có thể là mã chỉ tiêu/năm, chưa phải fact tài chính đã xác minh. Unit/period và metric candidate còn pending, không tính number precision/recall thay TV4.
-
-Giữ raw file/checksum, raw text theo trang, source PAGE markers, HTML/spans và normalized sentence spans. Page marker là assertion upstream chưa đối chiếu PDF. Một cell không có bbox/span riêng giữ null và truy vết qua document/page/table/raw HTML. Không tạo tọa độ giả, không tự sửa OCR, không ghép bảng xuyên trang.
-
-## Probe PDF thật và giới hạn OCR
-
-Đã tải một PDF TiniX HPG năm 2024 riêng lẻ, 4.757.059 byte, checksum `bda4c02f4a605f08d82f31f1d27715c98fa87d0ecf45546cd36c4254ef05e2c1`. Có **40 trang scan**, không có text layer dùng được. Adapter thử fallback theo trang nhưng không tìm được Tesseract; failure manifest có diagnostic trang và `UNREADABLE:NO_USABLE_PAGE_TEXT`, không sinh record rỗng.
-
-Hai PDF công bố chính thức Hòa Phát chưa tải: robots.txt host file trả HTTP 403, đã chặn và lưu download_failures. Không vượt hạn chế. Khảo sát thêm IR FPT thấy tài liệu được liệt kê qua giao diện nhưng chưa có đường tải/điều khoản phù hợp được chốt; không tự tải từ mirror không rõ quyền.
-
-Kết quả unit PDF parsing/table extraction là trên PDF **synthetic**, OCR-success là **mock**. Chúng kiểm logic implementation, không thay thế kiểm chất lượng PDF tài chính/OCR thực tế. OCR CER/WER, độ chính xác số/bảng và đánh giá người đều **NOT MEASURED**.
-
-## Dedupe, leakage và split
-
-Pilot 20/100 không có cặp vượt điều kiện exact hoặc Jaccard 0,85 theo cấu hình khởi tạo. Chưa có human review ngưỡng, nên không kết luận không tồn tại near duplicate theo mọi cách đo. Raw không bị xóa; chỉ nhóm liên kết được dùng chống leakage.
-
-Không tạo train/validation/test thật vì toàn bộ corpus thiếu xác minh sàn/ngành/index snapshot và còn record lỗi. Leakage trên split chính **N/A** (chưa có split), không ghi “0 leakage” để ngụ ý đã có evaluation set. Splitter/leakage checker được kiểm trên synthetic fixtures, có ca cùng công ty, checksum, gần trùng, parent/related/revision, HNX và quá ít nhóm.
-
-100 annotation input và 100 mẫu số được chuẩn bị; human-reviewed=0, gold summary=0, guideline pending TV4. Không thay nhãn test hoặc adjudicate.
-
-## Tái lập và hành động tiếp theo
-
-Checksum raw/processed/manifest được kiểm trước xuất aggregate bằng `scripts.tv1.verify_artifacts`; data version/input/output/config/source-tree hash được lưu. Version cũ giữ nguyên; source/config/runtime thay đổi tạo version mới. Resume không thay artifact tốt bằng lỗi. Báo cáo số đo được tạo từ output thật, không hardcode EDA trong code.
-
-Ưu tiên tiếp: cài OCR Việt/Anh khi người vận hành sẵn sàng; audit 43 trang và bảng merged; xác minh kỳ của FPT 2020; bổ sung snapshot chỉ số đúng kỳ và sector/scope; TV4 review bộ 100 số và guideline; TV5/consumer duyệt contract và split. Chưa mở 1.000+ báo cáo vì quyền pilot chỉ tối đa 100 text và dedup hiện dành cho pilot.
+- Nhận lại 351 record trong thư mục sạch và đối chiếu checksum. Xác minh lại toàn bộ Fact Sheet trong ZIP, section câu, source spans qua loader TV2, split cô lập và slot chưa điền. Gói dữ liệu giữ nguyên version. Báo cáo baseline ghi phép so Jaccard trên toàn corpus đã xử lý và 0 cặp gần trùng.
+- Giữ loại HDG 2023 vì kỳ trên nguồn là 2022. Tám báo cáo thiếu ô xác định được cả kỳ và đơn vị vẫn nằm ngoài ZIP.
+- Kiểm tra 98 fact trực tiếp của sáu draft với ô OCR nguồn và BCTC gốc. Trong đó 5 giá trị cần đọc lại hàng/cột trên ảnh trang PDF do OCR dùng lúc đối chiếu nhận nhầm ký tự. Đủ 98/98 giá trị và dấu sau đối chiếu. Có 110 claim số `VERIFIED` và 0 tham chiếu lỗi. Một số ô thiếu đơn vị trong Fact Sheet chỉ được xác nhận riêng trong bản nháp bằng tiêu đề và đơn vị in trên BCTC gốc. Bản dữ liệu đã đóng gói vẫn giữ giá trị unresolved ở các trường tương ứng.
+- Đối chiếu thêm 92 ô thuộc sáu báo cáo khác bằng cách đọc lại markup OCR gốc. Các gói này lưu thông tin tham khảo cho review sau khi có bản gán nhãn của người khác.

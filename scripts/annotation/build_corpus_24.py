@@ -16,7 +16,7 @@ from typing import Any
 
 from schemas.contracts import DocumentRecordV1Contract
 from src.data.downloader import Downloader
-from src.data.manifest import checksum, read_json, write_json
+from src.data.manifest import checksum, read_json, safe_path, write_json
 from src.data.validator import validate_record
 from src.models.extractor.training_data import _check_split_overlap
 from src.preprocess.processor import process_document
@@ -60,7 +60,8 @@ def _stage_snapshot(snapshot_src: Path, root: Path) -> dict[str, str]:
     rel = Path("metadata") / snapshot_src.name
     dst = root / rel
     dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(snapshot_src, dst)
+    if not dst.exists() or checksum(snapshot_src) != checksum(dst):
+        shutil.copyfile(snapshot_src, dst)
     return {
         "relative_path": rel.as_posix(),
         "sha256": checksum(dst),
@@ -79,7 +80,9 @@ def _save_raw_index(root: Path, index: dict[str, dict[str, Any]]) -> None:
     write_json(root / "manifests/raw_index.json", index)
 
 
-def build_reading_guide(record: dict[str, Any], item: dict[str, Any]) -> str:
+def build_reading_guide(
+    record: dict[str, Any], item: dict[str, Any], *, root: Path = DEFAULT_ROOT
+) -> str:
     """Create a compact Markdown reading guide showing key financial tables and sentences."""
     lines = [
         f"# Gói đọc nhanh BCTC — `{item['sample_key']}`",
@@ -92,7 +95,7 @@ def build_reading_guide(record: dict[str, Any], item: dict[str, Any]) -> str:
         "",
         "> **Hướng dẫn nhanh:** Chọn các `sentence_id` (`pN-sK`) và `cell_id` (`pN-tK-rR-cC`) làm bằng chứng trực tiếp,",
         "> điền vào file `annotation_template.json` cùng thư mục, sau đó kiểm tra bằng:",
-        "> `python -m scripts.annotation.validate_annotations --root data/corpus-24 --annotation <file.json>`",
+        f'> `python -m scripts.annotation.validate_annotations --root "{root.as_posix()}" --annotation <file.json>`',
         "",
     ]
 
@@ -235,7 +238,8 @@ def build_corpus_24(
     """Download, preprocess, validate, and build annotation packets for the 24-report corpus."""
     manifest = read_json(manifest_path)
     sources = read_json(sources_path)
-    source = next(s for s in sources if s["source_id"] == manifest["source_id"])
+    sources_by_id = {s["source_id"]: s for s in sources}
+    v2 = manifest.get("corpus_major") == 2
     snapshot_info = _stage_snapshot(Path(manifest["snapshot_path"]), root)
 
     items = list(manifest["items"])
@@ -252,12 +256,16 @@ def build_corpus_24(
     splits: dict[str, str] = {}
     manifest_rows: list[dict[str, Any]] = []
     failures: list[dict[str, Any]] = []
+    fetched = reused = 0
+    processed_count = schema_passes = 0
 
     for idx, item in enumerate(items, 1):
         sample_key = item["sample_key"]
         print(f"[{idx}/{len(items)}] Processing {sample_key} ({item['split']})...", flush=True)
+        source_id = item.get("source_id", manifest["source_id"])
+        source = sources_by_id[source_id]
         download_meta = {
-            "source_id": manifest["source_id"],
+            "source_id": source_id,
             "source_url": item["source_url"],
             "source_path": item["source_path"],
             "format": "text",
@@ -271,48 +279,84 @@ def build_corpus_24(
             "period_end": item["period_end"],
             "index_snapshot": snapshot_info,
             "number_locale": "vi",
+            **({"leakage_group": item.get("leakage_group")} if v2 else {}),
         }
         try:
             cached = raw_index.get(item["source_url"])
-            if skip_download and cached is not None:
+            if cached is not None and safe_path(root, cached["relative_path"]).is_file():
+                if v2 and cached.get("source_revision") != item["source_revision"]:
+                    raise ValueError("Cached source revision mismatch")
                 raw_row = {**cached, **download_meta}
-            elif cached is not None and (root / cached["relative_path"]).is_file():
-                raw_row = {**cached, **download_meta}
+                reused += 1
+            elif skip_download:
+                raise FileNotFoundError("No cached raw source for this item")
             else:
                 raw_row = downloader.download(download_meta, source)
                 raw_index[item["source_url"]] = raw_row
                 _save_raw_index(root, raw_index)
+                fetched += 1
 
             record = process_document(
                 raw_row,
                 root,
-                {"min_text_chars": 30, "max_bad_ratio": 0.02, "ocr_enabled": False},
+                {
+                    "min_text_chars": 30,
+                    "max_bad_ratio": 0.02,
+                    "ocr_enabled": False,
+                    **({"corpus_v2": True} if v2 else {}),
+                },
             )
+            processed_count += 1
             schema_errors = validate_record(record, root=root)
             DocumentRecordV1Contract.model_validate(record)
+            if not schema_errors:
+                schema_passes += 1
 
             rec_rel = Path("processed") / item["split"] / f"{sample_key}.json"
-            write_json(root / rec_rel, record)
-
             # Generate human annotation packet
             packet_dir = root / "annotation_packets" / item["split"] / sample_key
             packet_dir.mkdir(parents=True, exist_ok=True)
+            if v2:
+                from src.data.corpus_v2 import fact_sheet, report_identity_errors
+
+                schema_errors.extend(report_identity_errors(record))
+                if schema_errors:
+                    raise ValueError("; ".join(schema_errors))
+                for existing in (
+                    "annotation_template.json",
+                    "annotator_a.json",
+                    "annotator_b.json",
+                ):
+                    candidate = packet_dir / existing
+                    if candidate.exists() and read_json(candidate) != build_annotation_template(
+                        record, item
+                    ):
+                        raise ValueError("Existing packet has edits; use a new output root")
+                sheet = fact_sheet(record)
+                write_json(packet_dir / "fact_sheet.json", sheet)
+            write_json(root / rec_rel, record)
             (packet_dir / "reading_guide.md").write_text(
-                build_reading_guide(record, item), encoding="utf-8"
+                build_reading_guide(
+                    record, item, root=Path("data/corpus-v2") if v2 else DEFAULT_ROOT
+                ),
+                encoding="utf-8",
             )
             if item["annotation_mode"] == "double_blind":
                 write_json(
                     packet_dir / "annotator_a.json",
-                    build_annotation_template(record, item, annotator_role=item["annotator_a"]),
+                    build_annotation_template(record, item, annotator_role=item.get("annotator_a")),
+                    immutable=v2,
                 )
                 write_json(
                     packet_dir / "annotator_b.json",
-                    build_annotation_template(record, item, annotator_role=item["annotator_b"]),
+                    build_annotation_template(record, item, annotator_role=item.get("annotator_b")),
+                    immutable=v2,
                 )
             else:
                 write_json(
                     packet_dir / "annotation_template.json",
-                    build_annotation_template(record, item, annotator_role=item["annotator"]),
+                    build_annotation_template(record, item, annotator_role=item.get("annotator")),
+                    immutable=v2,
                 )
 
             records.append(record)
@@ -337,6 +381,17 @@ def build_corpus_24(
                     "tables": len(record["tables"]),
                     "quality_warnings": record["quality_warnings"],
                     "schema_errors": schema_errors,
+                    **(
+                        {
+                            "sha256": checksum(root / rec_rel),
+                            "fact_sheet": sheet["counts"],
+                            "primary_sections": sheet["resolved_primary_sections"],
+                            "resolved_metrics": sheet["resolved_metrics"],
+                            "note_sentence_count": len(sheet["note_sentence_ids"]),
+                        }
+                        if v2
+                        else {}
+                    ),
                 }
             )
         except Exception as exc:
@@ -373,7 +428,23 @@ def build_corpus_24(
         "records": manifest_rows,
         "failures": failures,
     }
-    write_json(root / "corpus_24_build_report.json", report)
+    if v2:
+        from src.data.corpus_v2 import summarize
+
+        report.update(
+            summarize(manifest, records, splits, manifest_rows, failures, fetched, reused)
+        )
+        if leakage_error:
+            report["leakage_status"] = "LEAKAGE_DETECTED"
+        report.update(
+            total_processed=processed_count,
+            schema_passes_before_content_filter=schema_passes,
+            schema_validation_rate=schema_passes / len(items) if items else 0,
+            preparation_pass_rate=len(manifest_rows) / len(items) if items else 0,
+        )
+    write_json(
+        root / ("corpus_v2_build_report.json" if v2 else "corpus_24_build_report.json"), report
+    )
     return report
 
 
@@ -385,7 +456,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--sources", type=Path, default=DEFAULT_SOURCES)
-    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--root", "--output-root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--skip-download", action="store_true")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--interval", type=float, default=0.5)

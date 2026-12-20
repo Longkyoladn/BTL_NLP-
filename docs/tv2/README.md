@@ -25,6 +25,35 @@ cấu hình khác. Có thể ghi kết quả ra file bằng chuyển hướng st
 | `2` | Lỗi tham số, cấu hình hoặc record đầu vào. Chi tiết trên stderr. |
 | `3` | JSON có `status: "NO_EVIDENCE"`. Không có câu phù hợp ngưỡng, giới hạn hoặc ngân sách. |
 
+## Greedy Oracle cho Silver Train v2
+
+Chạy từ thư mục gốc với bộ phụ thuộc tokenizer trong `.[tv3]`. Ví dụ dưới đây
+dùng record TV1 và bản tham chiếu tổng hợp để thử cơ chế sinh nhãn.
+
+```powershell
+python -m src.models.extractor oracle tests/tv1/fixtures/document_record_v1.json tests/extractor/fixtures/oracle_annotation.synthetic.json
+```
+
+CLI đọc `document_id`, bốn mục của `gold_summary` và các `facts` đã điền từ
+annotation. Tokenizer mặc định là `vinai/bartpho-syllable`. Nếu đã có bản
+tokenizer cục bộ được cấp quyền, truyền `--tokenizer <đường-dẫn>`. Mặc định
+ngân sách là 1.024 token cho văn bản các câu nối bằng ký tự xuống dòng,
+gồm cả token đặc biệt. Khi đóng gói đầu vào BARTpho, TV3 còn tính prefix,
+metadata và các dòng fact.
+
+Mỗi bước chọn câu làm tăng nhiều nhất tổng có trọng số bằng nhau của
+ROUGE-L F1 và tỷ lệ fact được phủ. ROUGE-L dùng từ đã chuyển sang chữ thường
+và tách theo khoảng trắng như metric của TV4. Khi hòa điểm, ưu tiên câu
+đứng trước trong nguồn. Một fact được tính khi đã chọn đủ câu dẫn chứng
+và có câu trên từng trang chứa ô được dẫn. Kết quả giữ ID câu theo thứ tự
+nguồn trong `gold_extractive_ids`, kèm ánh xạ từ fact đến ID bằng chứng
+trong `covered_fact_evidence`. Nếu không có câu vừa ngân sách giúp tăng điểm,
+CLI xuất `NO_EVIDENCE` khi tập chọn còn rỗng (mã thoát 3).
+
+Trên fixture này, kết quả kỳ vọng là câu `p1-s2` và fact trỏ tới
+`p1-t1-r1-c1`. Chỉ dùng nhãn Oracle cho Silver Train sau bước kiểm tra
+chất lượng của nhóm.
+
 ## Phát triển TV2 trên Windows và CUDA
 
 Môi trường đã kiểm thử dùng Windows 11 24H2, RTX 4050 Laptop 6 GiB, driver NVIDIA

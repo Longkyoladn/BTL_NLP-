@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any
 
 MISSING = {"", "-", "–", "—", "n/a", "na", "null"}
-UNIT_PATTERN = r"(?:nghìn|ngàn|triệu|tỷ|đồng|vnd|usd|eur|%)"
+UNIT_PATTERN = r"(?:nghìn|ngàn|triệu|tỷ|đồng|vnd|usd|eur|cổ\s+phiếu|%)"
 
 
 def normalize_number(
@@ -59,7 +59,11 @@ def normalize_number(
         result.update(
             scale_factor=scale,
             currency=currency,
-            normalized_unit="percent" if unit_lower == "%" else currency,
+            normalized_unit="percent"
+            if unit_lower == "%"
+            else "shares"
+            if unit_lower.split() == ["cổ", "phiếu"]
+            else currency,
         )
     if text.startswith("(") and text.endswith(")"):
         text = "-" + text[1:-1].strip()

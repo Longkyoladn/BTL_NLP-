@@ -1,0 +1,24 @@
+{
+  "document_id": "sha256:2a8acf23296bc27bab8ffa87ad3f601a7c64e9b935331bbf1a6629939c2ac146",
+  "gold_summary": {
+    "business_results": "Lợi nhuận tăng 12,5%.",
+    "financial_position_and_cash_flow": "",
+    "main_drivers": "",
+    "risks_and_watch_items": ""
+  },
+  "facts": [
+    {
+      "fact_id": "synthetic-revenue-2024",
+      "metric": "revenue",
+      "value": "1234560000.00",
+      "unit": "VND",
+      "period": "2024",
+      "evidence_ids": ["p1-t1-r1-c1"]
+    },
+    {
+      "fact_id": "unfilled-starter-slot",
+      "value": "",
+      "evidence_ids": []
+    }
+  ]
+}
