@@ -2,7 +2,44 @@
 
 from schemas.contracts import select_bundle_facts
 
+from .bartpho import BartphoCounter
 from .records import JsonObject
+from .selection import count_whitespace_tokens, select_sentences
+
+
+def extract_ranked(
+    document: JsonObject,
+    scores: dict[str, float],
+    *,
+    method: str,
+    top_k: int,
+    token_budget: int,
+    counter: BartphoCounter | None,
+    min_salience: float = 0.0,
+    include_page_table_facts: bool | None = None,
+    section_bonus: float = 0.0,
+) -> JsonObject:
+    chosen, used = select_sentences(
+        document["sentences"],
+        scores,
+        top_k=top_k,
+        token_budget=token_budget,
+        min_salience=min_salience,
+        count_tokens=counter or count_whitespace_tokens,
+        section_bonus=section_bonus,
+    )
+    bundle = build_evidence_bundle(
+        document,
+        chosen,
+        method=method,
+        tokens_used=used,
+        include_page_table_facts=(
+            counter is not None if include_page_table_facts is None else include_page_table_facts
+        ),
+    )
+    if counter is not None:
+        bundle["token_counter"] = counter.name
+    return bundle
 
 
 def build_evidence_bundle(

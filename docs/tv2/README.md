@@ -54,6 +54,90 @@ Trên fixture này, kết quả kỳ vọng là câu `p1-s2` và fact trỏ tớ
 `p1-t1-r1-c1`. Chỉ dùng nhãn Oracle cho Silver Train sau bước kiểm tra
 chất lượng của nhóm.
 
+## So sánh M3a và M3b trên fixture
+
+### Huấn luyện hai cấu hình trên manifest TV2
+
+Từ gốc bản bàn giao, dùng môi trường có các dependency của `.[tv2,tv3]`,
+tokenizer `vinai/bartpho-syllable` và GPU hỗ trợ CUDA BF16. Gói mã nguồn
+đi kèm hai file `src/models/generator/config.py` và `inputs.py` lấy nguyên
+từ commit TV3 `5fb6807` để dựng đúng đầu vào BARTpho.
+
+```powershell
+$manifest = "data/tv2_extractor_manifest.json"
+python -m src.models.extractor train --manifest $manifest --config configs/extractor/train_m3a.json --output artifacts/official-m3a
+python -m src.models.extractor train --manifest $manifest --config configs/extractor/train_m3b.json --output artifacts/official-m3b
+```
+
+Đặt biến manifest theo vị trí bộ train/validation đã duyệt. Hai cấu hình
+dùng seed 42, tối đa 5 câu, ngân sách 1.024 token và 10 epoch. Chọn checkpoint
+theo Recall trên validation trước khi đóng gói đầu vào TV3, dùng validation
+BCE khi hòa. M3b bật đặc trưng cấu trúc.
+
+### Xuất bundle hàng loạt cho TV3 và TV4
+
+Sau khi đã có hai checkpoint M3a/M3b, chạy từ thư mục gốc dự án. Ví dụ dùng
+manifest tổng hợp gồm một báo cáo train và hai báo cáo validation.
+
+```powershell
+python -m src.models.extractor export-bundles tests/extractor/fixtures/artifact_manifest.synthetic.json --m3a artifacts/budget-smoke-m3a/best.ckpt --m3b artifacts/budget-smoke-m3b/best.ckpt --top-k 2 --output artifacts/tv2-export-demo
+```
+
+Khi nhận gói của TV1, thay đường dẫn fixture bằng
+`data/received-v2/preparation/artifact_manifest.json` và chọn thư mục đầu ra mới.
+Exporter đọc từng `documents[].record_path` tương đối với manifest, kiểm tra
+SHA-256, ID báo cáo và split. Mỗi split có bốn file JSONL, mỗi dòng là một
+`EvidenceBundleV1`. Trường `requested_method` ghi phương pháp yêu cầu,
+còn `method` ghi phương pháp đã dùng (TextRank có thể chuyển sang Lead-k).
+`input_audit` ghi số token, ID câu và ID ô còn lại sau khi TV3 dựng đầu vào.
+TV3 đọc các dòng có `input_audit.input_status == "OK"` bằng `render_evidence`;
+TV4 dùng mọi dòng để thống kê, kể cả `NO_EVIDENCE` và `INPUT_DOES_NOT_FIT`.
+
+`export_summary.json` ghi phiên bản và trạng thái nguồn, số báo cáo theo
+split, số bundle theo trạng thái, checksum của manifest, checkpoint và từng
+file JSONL. Thư mục kết quả chỉ xuất hiện khi hoàn thành mọi báo cáo.
+Các bundle từ gói preparation phục vụ kiểm tra kỹ thuật; khi train TV3 cần
+ghép với nhãn đã duyệt theo `document_id`.
+
+### Đối chiếu ngân sách đầu vào với TV3
+
+Chạy từ gốc repo, dùng tokenizer VinAI đã cấp quyền và hai checkpoint tương ứng.
+Hai lệnh train dưới đây tạo checkpoint synthetic cho lần chạy thử đầu tiên.
+
+```powershell
+python -m src.models.extractor train --synthetic --config configs/extractor/smoke_cpu.json --tokenizer --output artifacts/budget-smoke-m3a
+python -m src.models.extractor train --synthetic --config configs/extractor/smoke_cpu_m3b.json --tokenizer --output artifacts/budget-smoke-m3b
+python -m src.models.extractor compare-budget tests/tv1/fixtures/document_record_v1.json --m3a artifacts/budget-smoke-m3a/best.ckpt --m3b artifacts/budget-smoke-m3b/best.ckpt --top-k 2 --output artifacts/tv2-budget.csv
+```
+
+Thay đường dẫn record để chạy trên báo cáo khác. CSV ghi token của các câu
+TV2 đã chọn và token của toàn bộ đầu vào sau khi TV3 thêm hướng dẫn, metadata
+và fact. Các cột `input_*` ghi ID thực sự được giữ; `omitted_*` ghi các ID bị bỏ.
+Bộ dựng đầu vào và config lấy từ commit TV3 `5fb6807`.
+Lệnh so sánh mặc định dùng ngân sách 1.024 token, tối đa 5 câu.
+Với CLI baseline, thêm `--tokenizer` để bật bộ đếm VinAI. Infer và evaluate
+tự đọc bộ đếm và ngân sách từ checkpoint đã train với tùy chọn này.
+Recall trong validation đo trên câu TV2 chọn, trước bước đóng gói của TV3.
+
+Config `smoke_cpu.json` chạy M3a. Config `smoke_cpu_m3b.json` dùng cùng seed
+và siêu tham số, với `use_structural_features` bật. M3b nối 18 giá trị vào
+embedding của mỗi câu trước BiLSTM. Vector gồm vị trí `source_order / số câu
+trong tài liệu`, 5 cờ nhóm mục của TV1, mật độ chữ số, 3 cờ (đơn vị tiền
+hoặc thang tiền, %, số trong ngoặc) và 8 cờ từ khóa tài chính. Mật độ dùng
+số chữ số chia cho độ dài văn bản sau chuẩn hóa khoảng trắng. Các cửa sổ
+chồng lấn dùng cùng vị trí và nội dung đầy đủ của câu gốc.
+
+```powershell
+python -m src.models.extractor train --synthetic --config configs/extractor/smoke_cpu.json --output artifacts/m3a-smoke
+python -m src.models.extractor train --synthetic --config configs/extractor/smoke_cpu_m3b.json --output artifacts/m3b-smoke
+python -m src.models.extractor infer tests/tv1/fixtures/document_record_v1.json --checkpoint artifacts/m3a-smoke/best.ckpt
+python -m src.models.extractor infer tests/tv1/fixtures/document_record_v1.json --checkpoint artifacts/m3b-smoke/best.ckpt
+```
+
+Inference đọc chế độ từ checkpoint. Checkpoint cũ thiếu
+`use_structural_features` được nạp theo M3a. Khi resume, dùng đúng chế độ
+của lượt train trước. Các lệnh trên kiểm tra đường chạy bằng nhãn synthetic.
+
 ## Phát triển TV2 trên Windows và CUDA
 
 Môi trường đã kiểm thử dùng Windows 11 24H2, RTX 4050 Laptop 6 GiB, driver NVIDIA

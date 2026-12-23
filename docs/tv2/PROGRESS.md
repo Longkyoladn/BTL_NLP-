@@ -307,3 +307,45 @@ và VRAM chỉ mô tả workload synthetic đã chạy.
   dài thực tế. Khi đó mới đo chất lượng trên validation và đánh giá test
   theo quy trình đóng băng của nhóm. Các kết quả hiện tại chỉ xác minh
   hoạt động của pipeline trên dữ liệu synthetic.
+
+## M3a và M3b trên fixture TV1
+
+- Đã chạy CLI train một epoch với nhãn synthetic, resume sang epoch 2 và
+  nạp `best.ckpt` để suy luận trên `tests/tv1/fixtures/document_record_v1.json`.
+  Cả M3a và M3b đều hoàn thành trên CPU với seed 42. M3b cũng hoàn thành
+  trên CUDA BF16 dùng cấu hình laptop có bật `use_structural_features`.
+- Nạp lại một checkpoint M3a tạo trước khi thêm cờ cấu hình. Trên cùng
+  fixture và CPU, cả 5 logits trùng chính xác với giá trị đo trước khi sửa.
+- So sánh chất lượng trích xuất trên báo cáo thật còn cần Verified Silver Train
+  và validation đã review. Lệnh tái lập smoke CPU có trong [README](README.md#so-sánh-m3a-và-m3b-trên-fixture).
+
+## Kiểm toán N02 & Thực nghiệm N05 trên gói TV1 mở rộng (`205 train / 32 validation`)
+
+Kiểm chứng ngày `24-12-2026` trên gói `tv1-v2-fe90287adcf47561-expanded`
+(`SHA-256 ZIP: 69b3e9b2b967999ce560d6413e5d3d583e667c751d84b829d00d39e0671ba665`,
+`245/245` member checksum pass, `0` công ty trùng giữa `54` train / `7` validation / `10` test).
+Chạy `load_training_data(..., window_size=128, overlap=32, max_tokens=128)` với PyTorch
+`2.9.1+cu128` tái lập chính xác `tv2_fingerprint = dd9645662b96f9c0eb99c0e70df79d1a61840059ac140628e45ba0b889691efd`
+(`299.941` nhãn reviewed, `2.818` dương train / `436` dương val, `vocab = 178.446`, `2.699 / 461` cửa sổ).
+
+### Cheapest Killing Test & Ablation có kiểm soát (`E1 → E4`) trên RTX 4050 BF16
+
+- **Overfit sanity check (2 báo cáo thật `AAA_2020 + AAA_2021`, 30 bước Adam, `bf16`):**
+  `M3a` giảm loss `1,368 → 0,054` (`16/16` TP), `M3b` giảm `1,357 → 0,040` (`16/16` TP,
+  `struct_grad_norm = 0,0583`, đỉnh VRAM `91,9 / 124,0 MiB`, `0` overflow).
+- **Đối chứng trên 32 báo cáo Validation (`top_k = 15`, `budget = 1.024` token `vinai/bartpho-syllable`, `seed = 42`, `10` epoch):**
+
+| Cấu hình | Micro P | Micro R@1024 | Micro F1 | Macro F1 | Đủ 4 mục | Trúng trang BCTC chính | TB token |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `M1: Lead-k` | 1,46% | 1,61% | 1,53% | 1,36% | 0/32 (0,0%) | 0/32 (0%) | 366,7 |
+| `M2: TextRank` | 3,79% | 3,21% | 3,48% | 3,46% | 11/32 (34,4%) | 28/32 (87,5%) | 814,0 |
+| `E1: M3a` (BiLSTM thuần, `pw=89,98`, ep10) | 29,15% | 29,82% | 29,48% | 30,32% | 17/32 (53,1%) | 32/32 (100%) | 665,9 |
+| `E2: M3b` (+18 Structural, `pw=89,98`, ep10) | 32,55% | 31,65% | 32,09% | 32,80% | 14/32 (43,8%) | 32/32 (100%) | 789,1 |
+| `E3: M3b + pos_weight_mode="sqrt"` (`pw=9,49`, ep9) | 34,08% | 34,86% | 34,47% | 34,55% | 21/32 (65,6%) | 32/32 (100%) | 721,9 |
+| **`E3 + E4: M3b + sqrt pw + section_bonus=0,10`** | **34,07%** | **35,55%** | **34,79%** | **35,01%** | **27/32 (84,4%)** | **32/32 (100%)** | **702,6** |
+
+- **Kết quả âm đã loại bỏ (báo cáo trung thực):** Phạt trùng lặp từ vựng Jaccard (`δ = 0,15`) làm tụt Micro F1 của `M3b` từ `32,09%` xuống `28,95%` (`-3,14%`) do các câu BCTC hợp lệ chia sẻ tự nhiên thuật ngữ tài chính; do đó đã loại bỏ `δ`, chỉ tích hợp `pos_weight_mode="sqrt"` và `selection_section_bonus=0,10` (bất biến trên `γ ∈ {0,05; 0,10; 0,20}`).
+- **Checkpoint cục bộ (ngoài Git tại `artifacts/`):**
+  - `M3a` (`E1`, ep10): `artifacts/n05-m3a-topk15/best.ckpt` (`SHA-256: 1a7c2f00f06f72fe03b8a32b025d81cfe2eadb344e98eb4a31e5f56a035a1297`)
+  - `M3b` (`E2`, ep10): `artifacts/n05-m3b-topk15/best.ckpt` (`SHA-256: c6100a5557dba424c0a37553a2f501e1f1359e644beccff6860165b412c8c8a7`)
+  - `M3b + sqrt pw` (`E3`, ep9 — khuyến nghị bàn giao): `artifacts/n05-m3b-sqrtpw-topk15/best.ckpt` (`SHA-256: 879f0303801381567059bbbbbceeacffb32c4ebbdc68a986407186c95be41e21`)

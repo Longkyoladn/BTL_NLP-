@@ -4,6 +4,7 @@ import torch
 from torch import Tensor, nn
 from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 
+from .structural import FEATURE_COUNT
 from .tokenizer import PAD_ID
 
 
@@ -14,10 +15,16 @@ class BiLSTMAttention(nn.Module):
         embedding_dim: int = 128,
         hidden_size: int = 64,
         dropout: float = 0.2,
+        *,
+        use_structural_features: bool = False,
     ) -> None:
         super().__init__()
+        if type(use_structural_features) is not bool:
+            raise ValueError("use_structural_features must be a boolean")
+        self.use_structural_features = use_structural_features
         self.embedding = nn.Embedding(vocab_size, embedding_dim, padding_idx=PAD_ID)
-        self.lstm = nn.LSTM(embedding_dim, hidden_size, batch_first=True, bidirectional=True)
+        input_size = embedding_dim + (FEATURE_COUNT if use_structural_features else 0)
+        self.lstm = nn.LSTM(input_size, hidden_size, batch_first=True, bidirectional=True)
         state_dim = 2 * hidden_size
         self.attention_projection = nn.Linear(state_dim, state_dim)
         self.attention_score = nn.Linear(state_dim, 1, bias=False)
@@ -25,7 +32,11 @@ class BiLSTMAttention(nn.Module):
         self.classifier = nn.Linear(2 * state_dim, 1)
 
     def forward(
-        self, token_ids: Tensor, token_mask: Tensor, sentence_mask: Tensor
+        self,
+        token_ids: Tensor,
+        token_mask: Tensor,
+        sentence_mask: Tensor,
+        structural_features: Tensor | None = None,
     ) -> tuple[Tensor, Tensor]:
         """Return logits and attention weights, both [batch, sentences]."""
         if token_ids.ndim != 3 or any(size == 0 for size in token_ids.shape):
@@ -45,6 +56,12 @@ class BiLSTMAttention(nn.Module):
         pooled = (embedded * token_mask.unsqueeze(-1)).sum(dim=2) / lengths.clamp_min(1).unsqueeze(
             -1
         )
+        if self.use_structural_features != (structural_features is not None):
+            raise ValueError("Structural feature inputs must match the model configuration")
+        if structural_features is not None:
+            if structural_features.shape != (*valid.shape, FEATURE_COUNT):
+                raise ValueError("Expected structural features aligned with sentences")
+            pooled = torch.cat((pooled, structural_features.to(pooled)), dim=-1)
 
         # Packing assumes a valid prefix. Move real sentences ahead of any empty slots.
         sentence_count = token_ids.size(1)

@@ -6,12 +6,12 @@ from pathlib import Path
 
 import torch
 
+from .bartpho import BartphoCounter
 from .checkpoint import load_checkpoint
 from .dataset import ExtractorDataset, SentenceWindow, collate_windows, owning_windows
-from .evidence import build_evidence_bundle
+from .evidence import extract_ranked
 from .model import BiLSTMAttention
 from .records import JsonObject
-from .selection import select_sentences
 from .tokenizer import Vocabulary
 
 
@@ -29,12 +29,11 @@ def score_windows(
     model.eval()
     with torch.inference_mode():
         for start in range(0, len(windows), batch_size):
-            batch = collate_windows(windows[start : start + batch_size])
-            logits, _ = model(
-                batch.token_ids.to(device),
-                batch.token_mask.to(device),
-                batch.sentence_mask.to(device),
+            batch = collate_windows(
+                windows[start : start + batch_size],
+                use_structural_features=getattr(model, "use_structural_features", False),
             )
+            logits, _ = model(*batch.model_inputs(device))
             if logits.shape != batch.sentence_mask.shape:
                 raise ValueError("Model logits must match the batch sentence mask")
             for window, values in zip(batch.windows, logits.cpu().tolist(), strict=True):
@@ -90,7 +89,10 @@ class ExtractorInference:
         # Dropout is disabled by eval. Constructing the model need not perturb the caller's RNG.
         with torch.random.fork_rng(devices=[]):
             self.model = BiLSTMAttention(
-                len(tokens), config["embedding_dim"], config["hidden_size"]
+                len(tokens),
+                config["embedding_dim"],
+                config["hidden_size"],
+                use_structural_features=config.get("use_structural_features", False),
             )
         try:
             self.model.load_state_dict(state["model"], strict=True)
@@ -118,11 +120,20 @@ class ExtractorInference:
         top_k: int,
         token_budget: int,
         batch_size: int = 4,
+        counter: BartphoCounter | None = None,
+        section_bonus: float | None = None,
     ) -> JsonObject:
-        chosen, tokens = select_sentences(
-            document["sentences"],
+        bonus = (
+            float(self.config.get("selection_section_bonus", 0.0))
+            if section_bonus is None
+            else section_bonus
+        )
+        return extract_ranked(
+            document,
             salience_scores(self.logits(document, batch_size)),
+            method="bilstm",
             top_k=top_k,
             token_budget=token_budget,
+            counter=counter,
+            section_bonus=bonus,
         )
-        return build_evidence_bundle(document, chosen, method="bilstm", tokens_used=tokens)
