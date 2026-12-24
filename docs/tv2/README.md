@@ -81,7 +81,17 @@ manifest tổng hợp gồm một báo cáo train và hai báo cáo validation.
 
 ```powershell
 python -m src.models.extractor export-bundles tests/extractor/fixtures/artifact_manifest.synthetic.json --m3a artifacts/budget-smoke-m3a/best.ckpt --m3b artifacts/budget-smoke-m3b/best.ckpt --top-k 2 --output artifacts/tv2-export-demo
+
+# Xuất bundle chính thức V2 (canonical Decimal fact sheet + M3b section bonus + lọc 30 mẫu Gold Test đóng băng):
+python -m src.models.extractor export-bundles data/tv1-expanded-official/official_manifest.json `
+  --m3a artifacts/n05-m3a-topk15/best.ckpt `
+  --m3b artifacts/n05-m3b-sqrtpw-topk15/best.ckpt `
+  --top-k 15 --token-budget 1024 `
+  --fact-policy canonical_fact_sheet --m3b-section-bonus 0.1 `
+  --output artifacts/tv2-official-bundles-v2
 ```
+
+Khi xuất riêng gói `test-inputs` của TV1, truyền thêm `--frozen-test-manifest reports/tv4/frozen_test_v2_manifest.json` để lọc cứng đúng 30 `document_id` Gold Test đã đóng băng (kiểm tra khớp `company_id` và ghi kèm `frozen_test_manifest_sha256` vào `export_summary.json`).
 
 Khi nhận gói của TV1, thay đường dẫn fixture bằng
 `data/received-v2/preparation/artifact_manifest.json` và chọn thư mục đầu ra mới.

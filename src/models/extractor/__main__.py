@@ -74,6 +74,11 @@ def main() -> int:
     )
     export.add_argument("manifest", type=Path)
     export.add_argument("--output", type=Path, required=True, help="New output directory")
+    export.add_argument(
+        "--frozen-test-manifest",
+        type=Path,
+        help="Optional TV4 frozen Gold Test manifest to filter test split strictly",
+    )
     for command in (audit, export):
         command.add_argument("--m3a", type=Path, required=True)
         command.add_argument("--m3b", type=Path, required=True)
@@ -82,6 +87,12 @@ def main() -> int:
         command.add_argument("--top-k", type=int, default=15)
         command.add_argument("--token-budget", type=int, default=1024)
         command.add_argument("--tokenizer", default=BARTPHO)
+        command.add_argument(
+            "--fact-policy",
+            choices=("raw", "canonical_fact_sheet"),
+            default="raw",
+        )
+        command.add_argument("--m3b-section-bonus", type=float)
     for command in (baseline, train, infer, evaluate):
         command.add_argument(
             "--tokenizer",
@@ -89,6 +100,11 @@ def main() -> int:
             const=BARTPHO,
             help="Use the BARTpho token budget (optional tokenizer name/path)",
         )
+    infer.add_argument(
+        "--fact-policy",
+        choices=("raw", "canonical_fact_sheet"),
+        default="raw",
+    )
     for command in (infer, evaluate):
         command.add_argument("--checkpoint", type=Path, required=True)
         command.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
@@ -112,6 +128,9 @@ def main() -> int:
                 top_k=args.top_k,
                 token_budget=args.token_budget,
                 batch_size=args.batch_size,
+                fact_policy=args.fact_policy,
+                m3b_section_bonus=args.m3b_section_bonus,
+                frozen_test_manifest=args.frozen_test_manifest,
             )
         except (OSError, ValueError, RuntimeError, ImportError, KeyError, TypeError) as error:
             parser.error(str(error))
@@ -132,6 +151,8 @@ def main() -> int:
                 token_budget=args.token_budget,
                 top_k=args.top_k,
                 batch_size=args.batch_size,
+                fact_policy=args.fact_policy,
+                m3b_section_bonus=args.m3b_section_bonus,
             )
             if args.output is None:
                 write_report(sys.stdout, rows)
@@ -190,6 +211,7 @@ def main() -> int:
                     token_budget=args.token_budget,
                     batch_size=args.batch_size,
                     counter=counter,
+                    fact_policy=args.fact_policy,
                 )
             else:
                 from .evaluate import compare, load_validation_examples, write_csv

@@ -10,7 +10,7 @@ from src.models.generator.inputs import render_evidence
 
 from .bartpho import BartphoCounter
 from .baselines import score_baseline
-from .evidence import extract_ranked
+from .evidence import FactPolicy, extract_ranked
 from .infer import ExtractorInference, salience_scores
 from .records import JsonObject
 
@@ -71,6 +71,8 @@ def audited_bundles(
     top_k: int = 5,
     batch_size: int = 4,
     neighbors: int = 8,
+    fact_policy: FactPolicy = "raw",
+    m3b_section_bonus: float | None = None,
 ) -> Iterator[tuple[str, JsonObject, JsonObject]]:
     if m3a.model.use_structural_features or not m3b.model.use_structural_features:
         raise ValueError("Expected an M3a (plain) checkpoint and an M3b (structural) checkpoint")
@@ -80,7 +82,11 @@ def audited_bundles(
         if method in ("M3a", "M3b"):
             model = m3a if method == "M3a" else m3b
             actual, scores = method, salience_scores(model.logits(document, batch_size))
-            bonus = float(getattr(model, "config", {}).get("selection_section_bonus", 0.0))
+            bonus = (
+                m3b_section_bonus
+                if method == "M3b" and m3b_section_bonus is not None
+                else float(getattr(model, "config", {}).get("selection_section_bonus", 0.0))
+            )
         else:
             actual, scores = score_baseline(method, document["sentences"], neighbors)
             bonus = 0.0
@@ -92,6 +98,7 @@ def audited_bundles(
             token_budget=token_budget,
             counter=counter,
             section_bonus=bonus,
+            fact_policy=fact_policy,
         )
         yield method, bundle, audit_bundle(document, bundle, counter, config)
 
@@ -106,6 +113,8 @@ def budget_report(
     top_k: int = 5,
     batch_size: int = 4,
     neighbors: int = 8,
+    fact_policy: FactPolicy = "raw",
+    m3b_section_bonus: float | None = None,
 ) -> list[JsonObject]:
     return [
         {"document_id": document["document_id"], "method": method, **audit}
@@ -118,6 +127,8 @@ def budget_report(
             top_k=top_k,
             batch_size=batch_size,
             neighbors=neighbors,
+            fact_policy=fact_policy,
+            m3b_section_bonus=m3b_section_bonus,
         )
     ]
 

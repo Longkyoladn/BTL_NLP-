@@ -9,7 +9,7 @@ import torch
 from .bartpho import BartphoCounter
 from .checkpoint import load_checkpoint
 from .dataset import ExtractorDataset, SentenceWindow, collate_windows, owning_windows
-from .evidence import extract_ranked
+from .evidence import FactPolicy, extract_ranked
 from .model import BiLSTMAttention
 from .records import JsonObject
 from .tokenizer import Vocabulary
@@ -122,6 +122,7 @@ class ExtractorInference:
         batch_size: int = 4,
         counter: BartphoCounter | None = None,
         section_bonus: float | None = None,
+        fact_policy: FactPolicy = "raw",
     ) -> JsonObject:
         bonus = (
             float(self.config.get("selection_section_bonus", 0.0))
@@ -136,4 +137,5 @@ class ExtractorInference:
             token_budget=token_budget,
             counter=counter,
             section_bonus=bonus,
+            fact_policy=fact_policy,
         )
