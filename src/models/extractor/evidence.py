@@ -54,9 +54,10 @@ def canonical_source_facts(document: JsonObject) -> list[JsonObject]:
         except Exception:
             continue
         facts.append(validated.model_dump(mode="json"))
-        period_str = str(item["period"])
-        if len(period_str) == 4 and period_str.isdigit():
-            key = (validated.metric, int(period_str))
+        period_str = str(validated.period)
+        year_str = period_str[:-3] if period_str.endswith("-FY") else period_str
+        if len(year_str) == 4 and year_str.isdigit():
+            key = (validated.metric, int(year_str))
             if key not in by_metric_year:
                 by_metric_year[key] = (
                     validated.value,

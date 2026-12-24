@@ -349,3 +349,23 @@ Chạy `load_training_data(..., window_size=128, overlap=32, max_tokens=128)` v�
   - `M3a` (`E1`, ep10): `artifacts/n05-m3a-topk15/best.ckpt` (`SHA-256: 1a7c2f00f06f72fe03b8a32b025d81cfe2eadb344e98eb4a31e5f56a035a1297`)
   - `M3b` (`E2`, ep10): `artifacts/n05-m3b-topk15/best.ckpt` (`SHA-256: c6100a5557dba424c0a37553a2f501e1f1359e644beccff6860165b412c8c8a7`)
   - `M3b + sqrt pw` (`E3`, ep9 — khuyến nghị bàn giao): `artifacts/n05-m3b-sqrtpw-topk15/best.ckpt` (`SHA-256: 879f0303801381567059bbbbbceeacffb32c4ebbdc68a986407186c95be41e21`)
+
+## Xuất chính thức 3 Split (`205 train / 32 validation / 30 frozen Gold Test`) & Kiểm toán Probe 1
+
+Sau khi nhóm đóng băng manifest 30 mẫu Gold Test V2 (`reports/tv4/frozen_test_v2_manifest.json`, SHA-256 file: `20bde8bd5a05ae919032d7aa5401214dea4e05b9df44dfc0c4c5c0ac8296ac31`, `10` doanh nghiệp độc lập hoàn toàn với `54` train và `7` validation), toàn bộ `EvidenceBundleV1` của 4 phương pháp (`lead-k`, `textrank`, `M3a`, `M3b`) được xuất cố định ở `top_k = 15`, `token_budget = 1.024` token `vinai/bartpho-syllable`, `fact_policy = "canonical_fact_sheet"` và `m3b_section_bonus = 0,10` (không tinh chỉnh lại bất kỳ tham số nào trên tập Test).
+
+- **Sửa lỗi âm thầm (silent bug) trước khi bàn giao:** Phát hiện `fact_sheet()` trên dữ liệu thật của TV1 chuẩn hóa kỳ thành `"YYYY-FY"` (`7` ký tự) thay vì `"YYYY"`, khiến nhánh suy diễn YoY và Margin bị bỏ qua nếu chỉ kiểm tra chuỗi 4 chữ số. Sau khi chuẩn hóa tiền tố năm trong `canonical_source_facts()`, mỗi báo cáo sinh trung bình **`54,7` fact `Decimal`** (gồm **`4,9` chỉ số YoY `%`** và **`3,7` chỉ số Margin `%`** có truy vết hai `cell_id`), giúp **`Probe 1 Gold Fact Recall@1024` trên 32 bài Validation tăng từ `31,10%` lên `45,04%` (`+13,94` điểm %)**.
+- **Kiểm toán không rò rỉ nhãn (zero-leakage diagnostics) trên 30 báo cáo Gold Test đóng băng (`10` công ty chưa từng thấy):**
+
+| Cấu hình trên 30 Gold Test | `NO_EVIDENCE` | Render `OK <= 1024` | Trúng trang bảng BCTC chính | Đủ 4 mục BCTC (`KQKD+CĐKT+LCTT+TM`) | TB câu chọn | TB token câu | TB token BARTpho hoàn chỉnh |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `M1: Lead-k` | 0/30 | 30/30 (100%) | 0/30 (0,0%) | 0/30 (0,0%) | 15,0 | 270,4 | 1.010,3 |
+| `M2: TextRank` | 0/30 | 30/30 (100%) | 25/30 (83,3%) | 4/30 (13,3%) | 12,5 | 838,0 | 1.006,6 |
+| `M3a` (BiLSTM thuần) | 0/30 | 30/30 (100%) | 30/30 (100,0%) | 14/30 (46,7%) | 13,2 | 714,0 | 1.010,7 |
+| **`M3b` (+18 Structural + `sqrt pw` + `bonus=0,10`)** | **0/30** | **30/30 (100%)** | **30/30 (100,0%)** | **21/30 (70,0%)** | **13,6** | **828,7** | **1.009,2** |
+
+- **Gói bàn giao cục bộ đã kiểm SHA-256 (`artifacts/tv2-handoff-v2-complete/`):**
+  - `bundles/test/lead-k.jsonl` (`30` dòng): `4c1e1fce4f439be4a2346f1ccd768fa100bcdd2b8c9572da1a278023531e094f`
+  - `bundles/test/textrank.jsonl` (`30` dòng): `4b90be9ab8a3386f7f89b69e5815c0a92b190f6832b8dc80e5dfd355bd8fc2a1`
+  - `bundles/test/M3a.jsonl` (`30` dòng): `0aceadd5e7f3944b9dc47fe9f23ae5690002c6f74933f0d0f39758ec84666085`
+  - `bundles/test/M3b.jsonl` (`30` dòng): `65f6f0acd3b76d6b8aeb740aa7fd14f382fdae2aa4c684cc32d4b2a970c83525`

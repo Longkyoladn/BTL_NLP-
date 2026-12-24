@@ -126,7 +126,7 @@ def test_canonical_source_facts_derives_decimal_yoy_and_margin_with_provenance()
                         "raw_unit": "VND",
                         "normalized_unit": "VND",
                         "scale_factor": "1",
-                        "period": "2024",
+                        "period": "2024-FY",
                     },
                     {
                         "document_id": "doc-fs-1",
@@ -159,7 +159,7 @@ def test_canonical_source_facts_derives_decimal_yoy_and_margin_with_provenance()
         ],
     }
     facts = {f["metric"] + ":" + f["period"]: f for f in canonical_source_facts(doc)}
-    assert facts["revenue:2024"]["value"] == "1200"
+    assert facts["revenue:2024-FY"]["value"] == "1200"
     assert facts["revenue_yoy:2024-FY"]["value"] == "20.00"
     assert facts["revenue_yoy:2024-FY"]["evidence_ids"] == ["p5-t1-r1-c1", "p5-t1-r1-c2"]
     assert facts["gross_margin:2024-FY"]["value"] == "25.00"
