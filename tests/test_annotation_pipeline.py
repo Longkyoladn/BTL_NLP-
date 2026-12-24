@@ -6,12 +6,15 @@ import json
 from pathlib import Path
 from typing import Any
 
-from scripts.annotation.build_corpus_24 import (
+from scripts.annotation.build_corpus_v2 import (
     build_annotation_template,
     build_reading_guide,
 )
 from scripts.annotation.export_model_datasets import export_model_datasets
-from scripts.annotation.validate_annotations import validate_single_annotation
+from scripts.annotation.validate_annotations import (
+    _load_source_record,
+    validate_single_annotation,
+)
 from src.data.manifest import read_json, write_json
 
 
@@ -109,13 +112,14 @@ def _make_synthetic_sample(
     return rec, ann
 
 
-def test_corpus_24_smoke_manifest_has_16_4_4_and_zero_company_overlap() -> None:
-    manifest = read_json(Path("configs/data/corpus_24_manifest.json"))
-    snapshot = read_json(Path("configs/data/vn100_non_financial_snapshot.json"))
-    allowed_companies = set(snapshot["company_ids"])
+def test_corpus_v2_manifest_has_360_reports_and_zero_company_overlap() -> None:
+    manifest = read_json(Path("configs/data/corpus_v2_manifest.json"))
+    evidence = read_json(Path("configs/data/vn100_v2_evidence.json"))
+    allowed_companies = set(evidence["company_ids"])
 
+    assert manifest["corpus_major"] == 2
     items = manifest["items"]
-    assert len(items) == 24
+    assert len(items) == 360
 
     by_split: dict[str, set[str]] = {"train": set(), "validation": set(), "test": set()}
     counts: dict[str, int] = {"train": 0, "validation": 0, "test": 0}
@@ -128,10 +132,33 @@ def test_corpus_24_smoke_manifest_has_16_4_4_and_zero_company_overlap() -> None:
         assert item["sector_type"] == "non_financial"
         assert item["exchange"] == "HOSE"
 
-    assert counts == {"train": 16, "validation": 4, "test": 4}
+    assert counts == {"train": 286, "validation": 32, "test": 42}
     assert by_split["train"].isdisjoint(by_split["validation"])
     assert by_split["train"].isdisjoint(by_split["test"])
     assert by_split["validation"].isdisjoint(by_split["test"])
+
+
+def test_load_source_record_supports_v2_artifact_manifest(tmp_path: Path) -> None:
+    base_rec = read_json(Path("tests/tv1/fixtures/document_record_v1.json"))
+    rec, ann = _make_synthetic_sample(
+        base_rec, tmp_path, "d", "COMP_D", "test", "COMP_D_2024_annual_consolidated"
+    )
+    write_json(
+        tmp_path / "artifact_manifest.json",
+        {
+            "dataset_version": "tv1-v2-test",
+            "documents": [
+                {
+                    "sample_key": "COMP_D_2024_annual_consolidated",
+                    "document_id": rec["document_id"],
+                    "record_path": "processed/test/COMP_D_2024_annual_consolidated.json",
+                }
+            ],
+        },
+    )
+    loaded = _load_source_record(tmp_path, ann)
+    assert loaded is not None
+    assert loaded["document_id"] == rec["document_id"]
 
 
 def test_reading_guide_and_template_from_tv1_fixture() -> None:

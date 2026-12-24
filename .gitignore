@@ -33,11 +33,7 @@ dist/
 Thumbs.db
 
 # Data, raw PDFs, checkpoints & large artifacts (Git rule §7.1: never commit raw data / >10MB)
-data/raw/
-data/processed/
-data/interim/
-data/tv1-local/
-data/corpus-24/
+/data/
 artifacts/
 checkpoints/
 runs/
@@ -54,8 +50,7 @@ logs/
 *.tar.gz
 .ipynb_checkpoints/
 
-## data 
-/data/
+# Local slide scratch files
 docs/GIAI_THICH_CHI_TIET_SLIDE.md
 docs/slide_ke_hoach_nhom.html
 docs/assets/data_pipeline.jpg

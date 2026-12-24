@@ -60,7 +60,7 @@ def run_evaluation(
     stage: str,
     input_path: Path,
     output_path: Path,
-    data_version: str = "v1.0",
+    data_version: str = "v2.0",
     model_version: str = "baseline",
     seed: int = 42,
 ) -> dict[str, Any]:
@@ -112,7 +112,7 @@ def main() -> None:
     )
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--data-version", default="v1.0")
+    parser.add_argument("--data-version", default="v2.0")
     parser.add_argument("--model-version", default="baseline")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()

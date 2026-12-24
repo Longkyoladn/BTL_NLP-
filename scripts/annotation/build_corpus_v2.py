@@ -1,8 +1,8 @@
-"""Step 1: Download & build the 24 locked reports and generate human annotation packets.
+"""Step 1: Download & build Corpus V2 reports and generate human annotation packets.
 
 Usage:
-    python -m scripts.annotation.build_corpus_24
-    python -m scripts.annotation.build_corpus_24 --root data/corpus-24 --skip-download
+    python -m scripts.annotation.build_corpus_v2
+    python -m scripts.annotation.build_corpus_v2 --root data/corpus-v2 --skip-download
 """
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ from src.data.validator import validate_record
 from src.models.extractor.training_data import _check_split_overlap
 from src.preprocess.processor import process_document
 
-DEFAULT_MANIFEST = Path("configs/data/corpus_24_manifest.json")
+DEFAULT_MANIFEST = Path("configs/data/corpus_v2_manifest.json")
 DEFAULT_SOURCES = Path("configs/data/sources.json")
-DEFAULT_ROOT = Path("data/corpus-24")
+DEFAULT_ROOT = Path("data/corpus-v2")
 
 KEY_SECTIONS = (
     "income_statement",
@@ -226,7 +226,7 @@ def build_annotation_template(
     return template
 
 
-def build_corpus_24(
+def build_corpus_v2(
     *,
     manifest_path: Path = DEFAULT_MANIFEST,
     sources_path: Path = DEFAULT_SOURCES,
@@ -235,7 +235,7 @@ def build_corpus_24(
     limit: int | None = None,
     interval: float = 0.5,
 ) -> dict[str, Any]:
-    """Download, preprocess, validate, and build annotation packets for the 24-report corpus."""
+    """Download, preprocess, validate, and build annotation packets for Corpus V2."""
     manifest = read_json(manifest_path)
     sources = read_json(sources_path)
     sources_by_id = {s["source_id"]: s for s in sources}
@@ -442,17 +442,15 @@ def build_corpus_24(
             schema_validation_rate=schema_passes / len(items) if items else 0,
             preparation_pass_rate=len(manifest_rows) / len(items) if items else 0,
         )
-    write_json(
-        root / ("corpus_v2_build_report.json" if v2 else "corpus_24_build_report.json"), report
-    )
+    write_json(root / "corpus_v2_build_report.json", report)
     return report
 
 
 def main(argv: list[str] | None = None) -> int:
     _configure_utf8_stdio()
     parser = argparse.ArgumentParser(
-        prog="python -m scripts.annotation.build_corpus_24",
-        description="Download, validate, and prepare annotation packets for the 24-report corpus.",
+        prog="python -m scripts.annotation.build_corpus_v2",
+        description="Download, validate, and prepare annotation packets for Corpus V2.",
     )
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--sources", type=Path, default=DEFAULT_SOURCES)
@@ -464,11 +462,11 @@ def main(argv: list[str] | None = None) -> int:
         "--write-aggregate-report",
         type=Path,
         default=None,
-        help="Optional path inside repo (e.g. reports/corpus_24_readiness.json) for safe aggregate stats.",
+        help="Optional path inside repo (e.g. reports/corpus_v2_readiness.json) for safe aggregate stats.",
     )
     args = parser.parse_args(argv)
 
-    report = build_corpus_24(
+    report = build_corpus_v2(
         manifest_path=args.manifest,
         sources_path=args.sources,
         root=args.root,

@@ -2,13 +2,13 @@
 
 - **Phụ trách:** Hoàng (`Perfect-Kopiko`)
 - **Phạm vi mã nguồn:** `src/verifier/`, `src/evaluation/`, `scripts/tv4/`, `docs/*GUIDE*`
-- **Nhánh làm việc:** Rà soát nhánh mới `origin/exp/week2-eval-and-freeze` (commit `57f13ba`) để merge phần dùng chung, sau đó làm tiếp trên `feat/tv4-diagnostic-probes`
-- **Mục tiêu đợt v2:** Làm "trọng tài chất lượng" của toàn bộ thí nghiệm: dùng Verifier lọc sạch tập Silver Train, điều phối & khóa SHA-256 tập **≥30 Gold Test**, triển khai **4 Diagnostic Probes (P1–P4)** xen kẽ TV2–TV3 và tổng hợp toàn bộ bảng kết quả M0–M5 + Blind Human Eval.
+- **Nhánh làm việc:** `feat/tv4-gold-freeze-eval` (tạo mới từ `origin/main` — 4 Diagnostic Probes, `run_tv4_experiments.py` và bảng phân công 30 Gold Test đã được merge vào `main` tại `a2679fa`)
+- **Mục tiêu đợt v2:** Làm "trọng tài chất lượng" của toàn bộ thí nghiệm: dùng Verifier lọc sạch tập Silver Train, điều phối & khóa SHA-256 tập **≥30 Gold Test**, chạy **4 Diagnostic Probes (P1–P4)** xen kẽ TV2–TV3 và tổng hợp toàn bộ bảng kết quả M0–M5 + Blind Human Eval.
 
 ---
 
 ## 1. Bối cảnh bàn giao
-Các nhánh v1 đã merge của TV4 (`verifier-core`, `30-cases`, `evaluation-harness`, `adjudicator`, `ablation`, `human-eval`, `demo` — 9 nhánh thừa) đã được dọn gọn trên `origin`. Nhánh mới nhất `origin/exp/week2-eval-and-freeze` (`57f13ba`) vẫn được giữ nguyên để bạn và TV5 kiểm tra trước khi tích hợp lên v2.
+Toàn bộ code 4 Diagnostic Probes (`src/evaluation/probes.py`), script thực nghiệm V2 (`scripts/tv4/run_tv4_experiments.py`) và bảng phân công 30 Gold Test (`docs/GOLD_TEST_ASSIGNMENT.md`) đã merge xanh trên `main`. Trọng tâm hiện tại là Hạng mục 2 (lọc Silver + adjudicate/freeze 30 Gold Test) và Hạng mục 3 (tổng hợp M0–M5 + Blind Human Eval).
 
 ## 2. Hạng mục cần thực hiện
 
@@ -39,4 +39,4 @@ Tạo module `src/evaluation/probes.py` (kèm unit test tại `tests/test_probes
 
 ## 4. Điểm lưu ý kỹ thuật
 - Khi mở PR mới, lưu ý kiểm tra không commit `__pycache__/*.pyc` (CI hiện sẽ fail tự động nếu có `.pyc`).
-- Nhánh `origin/exp/week2-eval-and-freeze` đang chạy trên cấu trúc `corpus-24`; đề xuất tách phần script đánh giá tái sử dụng được để nâng cấp lên `corpus-v2` (≥30 test) thay vì giữ số liệu cũ của 4 mẫu test.
+- Luôn chạy đánh giá và khóa tập Test V2 bằng `scripts/tv4/run_tv4_experiments.py` (yêu cầu tối thiểu 30 mẫu Gold Test, không sinh số liệu giữ chỗ).

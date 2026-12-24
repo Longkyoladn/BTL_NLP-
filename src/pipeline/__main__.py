@@ -36,8 +36,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--extractor",
         default="lead-k",
-        choices=["lead-k", "textrank"],
+        choices=["lead-k", "textrank", "bilstm"],
         help="Extractor method (default: lead-k).",
+    )
+    parser.add_argument(
+        "--extractor-checkpoint",
+        type=Path,
+        default=None,
+        help="Path to TV2 BiLSTM-Attention checkpoint (.ckpt), required for --extractor bilstm.",
+    )
+    parser.add_argument(
+        "--extractor-device",
+        choices=["cpu", "cuda"],
+        default="cpu",
+        help="Device for BiLSTM extractor inference (default: cpu).",
     )
     parser.add_argument("--top-k", type=int, default=8)
     parser.add_argument("--token-budget", type=int, default=300)
@@ -55,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.generator_config is not None and args.generator != "bartpho":
         parser.error("--generator-config requires --generator bartpho")
+    if args.extractor == "bilstm" and args.extractor_checkpoint is None:
+        parser.error("--extractor bilstm requires --extractor-checkpoint")
+    if args.extractor_checkpoint is not None and args.extractor != "bilstm":
+        parser.error("--extractor-checkpoint requires --extractor bilstm")
 
     document = build_golden_demo_document() if args.demo else load_document_json(args.input)
     ref_period = args.reference_period
@@ -62,6 +78,10 @@ def main(argv: list[str] | None = None) -> int:
         ref_period = "2025-FY"
     config = PipelineConfig(
         extractor_method=args.extractor,
+        extractor_checkpoint=(
+            str(args.extractor_checkpoint) if args.extractor_checkpoint is not None else None
+        ),
+        extractor_device=args.extractor_device,
         top_k=args.top_k,
         token_budget=args.token_budget,
         reference_period=ref_period,
