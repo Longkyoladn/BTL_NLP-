@@ -1,0 +1,158 @@
+{
+  "frozen_at": "2026-12-24T14:19:14.484772+00:00",
+  "split": "test",
+  "total_samples": 30,
+  "samples": [
+    {
+      "document_id": "sha256:c9fd0ba12648e07b7096c9373a574728bf9071cba049a98030ee0b10767267ee",
+      "company_id": "CRE",
+      "sha256": "3b87c60576a62d181339728382cf6fdd6df62473491c4ef6e8b2d3ef02f6d1aa"
+    },
+    {
+      "document_id": "sha256:15d3b0a4b05d24e8016349adbff8689994c66f8e6252c1b1d415a90e9c48e44d",
+      "company_id": "CRE",
+      "sha256": "0f3b5ee864db8c7955e2bdd5d3fbf56d55439e6ccbc44f8a1bb8598df5eb9b22"
+    },
+    {
+      "document_id": "sha256:3ef69bcda6c9e06bbe9769bbaaa8d359671386e182f47f30446eb6e5684d5217",
+      "company_id": "CRE",
+      "sha256": "cdb44423dbdac765415e39c7ef0e2315c5008092b6fae9384c227c880bf6b9f3"
+    },
+    {
+      "document_id": "sha256:d1038b89b5da5356aeca1056e85b3078da54ea3dc8765e2fa877f4ee18d95ad4",
+      "company_id": "CTR",
+      "sha256": "f28c882aba833c452fa66d6b1df23197dcde2e303feb536541840903fe320f96"
+    },
+    {
+      "document_id": "sha256:0f095593f5f8e4442656c3ad97ad7e083c82f3107a3532a14880668048927316",
+      "company_id": "CTR",
+      "sha256": "352e9c1e08586dc02936edcd78b3619e441186882fb178412cec85c3884c72d8"
+    },
+    {
+      "document_id": "sha256:a2b466b69eb642b44d48db36b2ca5176f8fcf5540e91d89d0061908e4725b39e",
+      "company_id": "CTR",
+      "sha256": "ec514e4a57e1b1d42968e258838ee8ac6b60da142cb0a5740a86bd1548b49184"
+    },
+    {
+      "document_id": "sha256:dd47211fe33c64fab7d88f6d9b9239297e995caeacc60b56e293d2715da5d5d2",
+      "company_id": "DGW",
+      "sha256": "eeff23f30d6db48174dd18328cb92ba0e7849d5b9909bbf70cfcae0326caa6ca"
+    },
+    {
+      "document_id": "sha256:949427dd856ee94ddc6362aa668f062a137afb56ba19130bf155fa3f47c04ac5",
+      "company_id": "DGW",
+      "sha256": "0046616631c0c42239dfd474e7bfb42e92f180e6512cdce7e7621943fe8ad24c"
+    },
+    {
+      "document_id": "sha256:a8b399ff6e3ff5ce9a2b1f5940bd5b7473fea9a18bc18430d7fe2e12a226f3fd",
+      "company_id": "DGW",
+      "sha256": "3efb7de574a070fb2411eaef466a09b1cabaefe3da3f1471a1d4b2d750cb4dfd"
+    },
+    {
+      "document_id": "sha256:458a34fe67f17fca12f499b5ffb558c3b474e862c38e9d74bccb47a27e3742dd",
+      "company_id": "DHC",
+      "sha256": "00c7869049c6c21078817b67941e3bd3062b63b761a00fd745a73770726bd9fd"
+    },
+    {
+      "document_id": "sha256:81c13b43e10eebce82a1635600d8404b4d6d1233d919779f11c32f6ea769b125",
+      "company_id": "DHC",
+      "sha256": "48862f228c8865b2c75f400870f5572c05508ee9626d334b331bfbe03d97618a"
+    },
+    {
+      "document_id": "sha256:8027243b095239098e05a4a3b3c0cc57e86c80a6efdd671553052761eb49333b",
+      "company_id": "DHC",
+      "sha256": "a3794f9cdc87ac755bf2923f0bd7d09ffbc03bffe8fb0d3a56feb95f5dc08740"
+    },
+    {
+      "document_id": "sha256:fdb773d4ecf9a36900742d0455581cdca0c627193503ef57319c9ac719d71a8b",
+      "company_id": "GEG",
+      "sha256": "2988139f448e38609093c6b628db3c354b42d147078d41a2cfca115668a30659"
+    },
+    {
+      "document_id": "sha256:5c04db88863e3f82be09ef80b120b0fcab9cf8736b8336f3860d5bbebcf58f77",
+      "company_id": "GEG",
+      "sha256": "5df44b963f421f3a7c3eeea5ca165c55df7bcfe43e3c947130423f9ff736a74e"
+    },
+    {
+      "document_id": "sha256:870c67bcab8bd80fb5b281ce84f392fb9135a6d92a50c81552b55ff1893dadd8",
+      "company_id": "GEG",
+      "sha256": "71241ff8598a03e68addb7418208e639b7ea7c7a938261c5bb2ea577ed96f1b2"
+    },
+    {
+      "document_id": "sha256:e1c027e92b4ebae17d09044a83fbede78c5d8e012ed8448b4a4a03d77014f76a",
+      "company_id": "GMD",
+      "sha256": "80ddfeb09d01ecb33aa2c08f7483a54994897b8eec8424190ea2b09906059544"
+    },
+    {
+      "document_id": "sha256:76b069070f564567f38833ee64800ade73b758cd3530644d613183858be3a07a",
+      "company_id": "GMD",
+      "sha256": "3074b6e85b73cdeab2eadca0584ae98233faa45eb85285f86ed3bb32633dcc45"
+    },
+    {
+      "document_id": "sha256:a7a2f1d69ee66f5861ce039287fc5ce6bb3584e741e8a4133399ac929db81657",
+      "company_id": "GMD",
+      "sha256": "530a9d377fb65d60296b9bce60ea8f998b9aac207543a4a35b5f302f7186f060"
+    },
+    {
+      "document_id": "sha256:b5bc9cf88dd174e98697a55b77075fd6f4bc972d47f4fec5ecbae44e1531a72d",
+      "company_id": "HHV",
+      "sha256": "fd03636d30fbad8f5a8b49d75393a3232742062d79bf5f7242b70f5d79066355"
+    },
+    {
+      "document_id": "sha256:b910926fb7c8e8727e74b23abf7ae717ee3f40d106079a1f7f98f9124547f10b",
+      "company_id": "HHV",
+      "sha256": "2ddf74fedc08ac4d48a4ce08086abcbe08815180c085ccdad16d3cfe4ef56c8c"
+    },
+    {
+      "document_id": "sha256:226480c344897bfae9c1ed9cd8842a58b7b9210e70993a5718b60266a38c3e5b",
+      "company_id": "HHV",
+      "sha256": "dea48239f29715efe0ba824f7808db1bdee39960cd148282a79024047c4f0de1"
+    },
+    {
+      "document_id": "sha256:0e23e16b39915282eda14c4bf785ad60df02e79f806c28252c0b77b549d6c714",
+      "company_id": "PAN",
+      "sha256": "c35b206ea2ce0d338c0f128e9aea476a47f43c86cbd596b8096e6ea7c43c8851"
+    },
+    {
+      "document_id": "sha256:dd1e7b291b48806f1719f50ee76f0307eeba4d533e8aa589f24eb095ba637612",
+      "company_id": "PAN",
+      "sha256": "dd6bad1dc941b99687ab8bc31344adec0bc4911ea7367fd6d7ac5d5faf89cf9b"
+    },
+    {
+      "document_id": "sha256:1ada95833f43e3f114be4da7fd54c7d1bfe5feefc2e7e896cdab93aedba7a756",
+      "company_id": "PAN",
+      "sha256": "43172db2134b119c532ae93043e6ae6c75ba15b682d11865061ac0f077dd2022"
+    },
+    {
+      "document_id": "sha256:e880ba853d8a6b68b3c60980db40208d0ecc699ee797ce7416348aa44371d7e0",
+      "company_id": "REE",
+      "sha256": "8cb65d70c7ed592da479726a7d8328a44965a378dcfbea296ad28089d2e7c0c1"
+    },
+    {
+      "document_id": "sha256:c250b8655cfd437ee277c9684497c4dd573a0a63a1ae9935a1e91f36f5716a69",
+      "company_id": "REE",
+      "sha256": "272eb867fc08125ac3334cebd06eae0000a49877a297ef3881d7216a3982b4a7"
+    },
+    {
+      "document_id": "sha256:701a259d6ba6fef96b6dabf588b5a90ca4676649451bd581ae5d4669043b5396",
+      "company_id": "REE",
+      "sha256": "ebc16b8aec53321de14d759a303a0b045d5d18e5836782ff9dfd67f25361a68c"
+    },
+    {
+      "document_id": "sha256:2035ffa4df488bd0b573b442660110aa63bbdf43155062b5eecee17e78dd6061",
+      "company_id": "VCG",
+      "sha256": "d04977478420500624fb0620642d6327f398a167a2be59615e993f26c9756298"
+    },
+    {
+      "document_id": "sha256:9e7616bb4e4c8d5454edbd99c7940377179835b20e503d8ab7e0cedd851bd21a",
+      "company_id": "VCG",
+      "sha256": "0abd6201a0cd473c4d2e96847a3fada5c6d9ab93a013b60762cd03b20bbe1574"
+    },
+    {
+      "document_id": "sha256:74def2e7ea6ae926b7d2cf3900c5001320ce06304072b0a8f59392b8d52b7aa1",
+      "company_id": "VCG",
+      "sha256": "a4902262ff289ac61f00f1332df10f059610781ca9c933386693e71e1b9d0340"
+    }
+  ],
+  "overall_manifest_hash": "5ec7f8197ac42299798b4dc2d96efb385867da54ee2ab0fdd021ec35ad44f9cf"
+}
