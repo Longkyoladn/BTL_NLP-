@@ -116,7 +116,11 @@ def render_evidence(
         key=lambda s: (1 if "<table" in s.text else 0, s.source_order),
     )
     first = next(
-        (s for s in ordered_sentences if count([*lines, sentence_line(s)]) <= config.max_input_tokens),
+        (
+            s
+            for s in ordered_sentences
+            if count([*lines, sentence_line(s)]) <= config.max_input_tokens
+        ),
         None,
     )
     if first is None:
