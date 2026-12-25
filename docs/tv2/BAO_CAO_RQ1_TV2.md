@@ -34,7 +34,7 @@ Khi hai câu cho mức tăng bằng nhau, thuật toán ưu tiên câu có `sour
 - **Ghép đặc trưng cấu trúc tài chính (`18` chiều ở `M3b`):** Trước khi đưa vào BiLSTM, mỗi câu được nối thêm vector `f_i ∈ R^18` gồm:
   1. **Vị trí tương đối (`1` chiều):** `source_order / total_sentences`.
   2. **Nhóm mục BCTC từ TV1 (`5` chiều one-hot):** `KQKD`, `CĐKT`, `LCTT`, `Thuyết minh`, `Khác`.
-  3. **Tín hiệu định lượng kế toán (`4` chiều):** mật độ chữ số (`digit_density`), cờ đơn vị tiền tệ (`tỷ`, `triệu`, `nghìn`, `VND`), cờ tỷ lệ `%`, và cờ số âm trong ngoặc kế toán `(...)`.
+  3. **Tín hiệu định lượng kế toán (`4` chiều):** mật độ chữ số (`digit_density`), cờ đơn vị tiền tệ (`tỷ`, `triệu`, `đồng`, `VND`, `USD`), cờ tỷ lệ `%`, và cờ số âm trong ngoặc kế toán `(...)`.
   4. **Từ khóa tài chính trọng yếu (`8` chiều):** `doanh thu`, `lợi nhuận`, `tài sản`, `nợ vay`, `lưu chuyển tiền`, `giải trình`, `tồn kho`, `phải thu`.
 - **Mã hóa chuỗi & Chấm điểm:** Chuỗi vector câu `(128 + 18 = 146` chiều ở `M3b`, `128` chiều ở `M3a`) đi qua `BiLSTM` 1 tầng (`hidden_size = 64` mỗi chiều → `h_i ∈ R^128`) dùng `pack_padded_sequence`, tiếp theo là tầng **Additive Context Attention** tạo vector ngữ cảnh cửa sổ `c`, ghép `[h_i ; c] ∈ R^256`, Dropout `0,2` và tầng chiếu tuyến tính ra `logit_i`.
 - **Điều chuẩn mất cân bằng lớp & Đa dạng mục (`E3 + E4`):**
@@ -50,24 +50,24 @@ Toàn bộ mô hình được huấn luyện trên GPU **RTX 4050 Laptop 6 GiB (
 
 ### 3.1. Bảng đối chứng & Ablation trên tập Validation (`32` báo cáo, `7` công ty độc lập)
 
-| Cấu hình | Micro P | Micro R@1024 | Micro F1 | Macro F1 | Đủ 4 mục BCTC | Trúng trang bảng BCTC | Probe 1 Fact R@1024 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `M1: Lead-k` | 1,46% | 1,61% | 1,53% | 1,36% | 0/32 (0,0%) | 0/32 (0,0%) | 45,04% |
-| `M2: TF-IDF / TextRank` | 3,79% | 3,21% | 3,48% | 3,46% | 11/32 (34,4%) | 28/32 (87,5%) | 45,04% |
-| `E1: M3a` (BiLSTM thuần, `pw = 89,98`) | 29,15% | 29,82% | 29,48% | 30,32% | 17/32 (53,1%) | 32/32 (100,0%) | 45,04% |
-| `E2: M3b` (+18 Structural, `pw = 89,98`) | 32,55% | 31,65% | 32,09% | 32,80% | 14/32 (43,8%) | 32/32 (100,0%) | 45,04% |
-| `E3: M3b + sqrt pos_weight` (`pw = 9,49`) | 34,08% | 34,86% | 34,47% | 34,55% | 21/32 (65,6%) | 32/32 (100,0%) | 45,04% |
-| **`E3 + E4: M3b + sqrt pw + section_bonus=0,10`** | **34,07%** | **35,55%** | **34,79%** | **35,01%** | **27/32 (84,4%)** | **32/32 (100,0%)** | **45,04%** |
+| Cấu hình | Micro P | Micro R@1024 | Micro F1 | Macro F1 | Đủ 4 mục BCTC | Probe 1 Section Cov | Trúng bảng BCTC | Probe 1 Fact R@1024 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `M1: Lead-k` | 1,46% | 1,61% | 1,53% | 1,36% | 0/32 (0,0%) | 0,00% | 0/32 (0,0%) | 44,07% |
+| `M2: TF-IDF / TextRank` | 3,79% | 3,21% | 3,48% | 3,46% | 11/32 (34,4%) | 0,00% | 28/32 (87,5%) | 44,07% |
+| `E1: M3a` (BiLSTM thuần, `pw = 89,98`) | 29,15% | 29,82% | 29,48% | 30,32% | 17/32 (53,1%) | 28,12% | 32/32 (100,0%) | 44,07% |
+| `E2: M3b` (+18 Structural, `pw = 89,98`) | 32,55% | 31,65% | 32,09% | 32,80% | 14/32 (43,8%) | — | 32/32 (100,0%) | — |
+| `E3: M3b + sqrt pos_weight` (`pw = 9,49`) | 34,08% | 34,86% | 34,47% | 34,55% | 21/32 (65,6%) | — | 32/32 (100,0%) | — |
+| **`E3 + E4: M3b + sqrt pw + section_bonus=0,10`** | **34,07%** | **35,55%** | **34,79%** | **35,01%** | **27/32 (84,4%)** | **15,62%** | **32/32 (100,0%)** | **44,07%** |
 
-- **Phân tích kết quả dương:**
-  1. `BiLSTM-Attention` thuần (`M3a`) đã tăng Micro F1 gấp **8,5 lần** so với `TextRank` (`29,48%` so với `3,48%`) và gấp **19,3 lần** so với `Lead-k` (`1,53%`), đồng thời nâng tỷ lệ trúng trang bảng BCTC chính lên tuyệt đối **`100%` (`32/32`)**.
-  2. Việc bổ sung **18 đặc trưng cấu trúc tài chính (`E2`)**, điều chuẩn **`sqrt pos_weight` (`E3`)** và thưởng đa dạng mục **`section_bonus = 0,10` (`E4`)** nâng tiếp Micro F1 thêm **`+5,31` điểm %** (`29,48% → 34,79%`) và tăng mạnh tỷ lệ báo cáo phủ đủ cả 4 nhóm mục BCTC từ **`53,1%` lên `84,4%` (`27/32`)**.
+- **Phân tích kết quả dương & tách bạch nhân quả:**
+  1. `BiLSTM-Attention` thuần (`M3a`) tăng Micro F1 gấp **8,5 lần** so với `TextRank` (`29,48%` so với `3,48%`) và nâng tỷ lệ trúng trang bảng BCTC chính lên **`100%` (`32/32`)**.
+  2. Riêng việc bổ sung **18 đặc trưng cấu trúc tài chính (`E2`)** cải thiện Micro F1 thêm **`+2,61` điểm %** (`29,48% → 32,09%`); trong khi bước nhảy độ phủ đủ 4 mục BCTC (`53,1% → 84,4%`) đến từ sự kết hợp với điều chuẩn **`sqrt pos_weight` (`E3`)** và thưởng đa dạng mục **`section_bonus = 0,10` (`E4`)**. Lưu ý chỉ số `Probe 1 Section Cov` theo từ khóa nguyên nhân/rủi ro của TV4 trên câu trích xuất còn thấp (`28,12%` ở `M3a`, `15,62%` ở `M3b`) vì `section_bonus` ưu tiên phủ đủ 4 bảng/mục TV1 (`KQKD`, `CĐKT`, `LCTT`, `Thuyết minh`) thay vì dồn nhiều câu vào riêng phần giải trình.
 - **Báo cáo trung thực kết quả âm:** Thử nghiệm phạt trùng lặp từ vựng Jaccard (`δ = 0,15`) làm tụt Micro F1 của `M3b` từ `32,09%` xuống `28,95%` (`-3,14` điểm %). Nguyên nhân là các câu BCTC hợp lệ thuộc cùng một kỳ kiểm toán tự nhiên chia sẻ mật độ cao các cụm thuật ngữ chuẩn mực (*"doanh thu thuần về bán hàng và cung cấp dịch vụ"*, *"tại ngày 31 tháng 12 năm..."*); phạt trùng từ vựng vô tình loại bỏ các câu mang chỉ tiêu khác nhau nhưng chung khung ngữ pháp kế toán. Nhóm đã loại bỏ cơ chế này khỏi cấu hình chính thức.
 
 ### 3.2. Kiểm toán Khả năng Tổng quát hóa trên `30` Báo cáo Gold Test Đóng băng (`10` Công ty Mới)
 Trên 30 mẫu Gold Test đã khóa SHA-256 (không tinh chỉnh lại bất kỳ siêu tham số nào):
 - **100% (`120/120` bundle của cả 4 phương pháp)** nằm gọn trong ngân sách `<= 1.024` token BARTpho sau khi TV3 đóng gói đầy đủ prompt + metadata + bảng fact (`0` ca `NO_EVIDENCE`, `0` ca tràn ngân sách).
-- **`M3b` giữ vững `30/30 (100,0%)` báo cáo trúng trang bảng BCTC chính** và đạt **`21/30 (70,0%)` báo cáo phủ đủ 4 mục BCTC**, vượt xa `M3a` (`46,7%`), `TextRank` (`13,3%`) và `Lead-k` (`0,0%`), chứng minh đặc trưng cấu trúc tài chính tổng quát hóa tốt sang các doanh nghiệp chưa từng xuất hiện trong tập huấn luyện.
+- **`M3b` giữ vững `30/30 (100,0%)` báo cáo trúng trang bảng BCTC chính** và đạt **`21/30 (70,0%)` báo cáo phủ đủ 4 mục BCTC của TV1** (so với `M3a` `46,7%`, `TextRank` `13,3%`, `Lead-k` `0,0%`; theo tiêu chí từ khóa `Probe 1 Section Cov` của TV4 lần lượt là `6,7%` ở `M3b` và `13,3%` ở `M3a`), cho thấy tổ hợp `M3b + sqrt pos_weight + section_bonus` tổng quát hóa nhất quán sang các doanh nghiệp mới.
 
 ---
 

@@ -164,6 +164,7 @@ def test_canonical_source_facts_derives_decimal_yoy_and_margin_with_provenance()
     assert facts["revenue_yoy:2024-FY"]["evidence_ids"] == ["p5-t1-r1-c1", "p5-t1-r1-c2"]
     assert facts["gross_margin:2024-FY"]["value"] == "25.00"
     assert facts["gross_margin:2024-FY"]["evidence_ids"] == ["p5-t1-r2-c1", "p5-t1-r1-c1"]
+    assert canonical_source_facts({"document_id": "d", "tables": [{"cells": []}]}) == []
 
 
 def test_export_bundles_accepts_official_manifest_and_canonical_fact_policy(export, tmp_path):

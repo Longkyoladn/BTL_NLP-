@@ -62,6 +62,7 @@ def _manifest_entries(
 def _filter_frozen_test_rows(
     rows: list[JsonObject],
     manifest_dir: Path,
+    file_sha256: dict[str, str],
     frozen_manifest: Path,
 ) -> tuple[list[JsonObject], dict[str, str], str]:
     frozen_bytes = frozen_manifest.read_bytes()
@@ -96,11 +97,15 @@ def _filter_frozen_test_rows(
             continue
         doc_id = row.get("document_id")
         if doc_id is None:
-            doc_id = json.loads(safe_path(manifest_dir, row["record_path"]).read_bytes()).get(
-                "document_id"
-            )
-        if isinstance(doc_id, str) and doc_id not in test_by_doc:
-            test_by_doc[doc_id] = row
+            rel = row["record_path"]
+            raw = safe_path(manifest_dir, rel).read_bytes()
+            digest = hashlib.sha256(raw).hexdigest()
+            if digest != row["sha256"] or digest != file_sha256.get(rel):
+                raise ValueError(f"Record checksum mismatch: {rel}")
+            doc_id = json.loads(raw).get("document_id")
+        if not isinstance(doc_id, str) or not doc_id or doc_id in test_by_doc:
+            raise ValueError(f"Duplicate or invalid test document_id in manifest: {doc_id}")
+        test_by_doc[doc_id] = row
 
     missing = [doc_id for doc_id in expected_companies if doc_id not in test_by_doc]
     if missing:
@@ -138,7 +143,7 @@ def export_bundles(
     frozen_sha256: str | None = None
     if frozen_test_manifest is not None:
         rows, frozen_companies, frozen_sha256 = _filter_frozen_test_rows(
-            rows, manifest.parent, frozen_test_manifest
+            rows, manifest.parent, file_sha256, frozen_test_manifest
         )
     checkpoint_paths = {"M3a": m3a_path, "M3b": m3b_path}
     checkpoint_hashes = {key: checksum(path) for key, path in checkpoint_paths.items()}
@@ -194,12 +199,6 @@ def export_bundles(
                     fact_policy=fact_policy,
                     m3b_section_bonus=m3b_section_bonus,
                 ):
-                    EvidenceBundleV1Contract.model_validate(bundle)
-                    filename = f"{split}/{method}.jsonl"
-                    if filename not in streams:
-                        path = stage / filename
-                        path.parent.mkdir(exist_ok=True)
-                        streams[filename] = stack.enter_context(path.open("xb"))
                     bundle.update(
                         split=split,
                         requested_method=method,
@@ -208,6 +207,12 @@ def export_bundles(
                     )
                     if "sample_key" in row:
                         bundle["sample_key"] = row["sample_key"]
+                    EvidenceBundleV1Contract.model_validate(bundle)
+                    filename = f"{split}/{method}.jsonl"
+                    if filename not in streams:
+                        path = stage / filename
+                        path.parent.mkdir(exist_ok=True)
+                        streams[filename] = stack.enter_context(path.open("xb"))
                     streams[filename].write(canonical(bundle) + b"\n")
                     statuses[audit["input_status"]] += 1
         summary = {

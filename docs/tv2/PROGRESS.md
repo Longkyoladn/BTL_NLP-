@@ -354,18 +354,18 @@ Chạy `load_training_data(..., window_size=128, overlap=32, max_tokens=128)` v�
 
 Sau khi nhóm đóng băng manifest 30 mẫu Gold Test V2 (`reports/tv4/frozen_test_v2_manifest.json`, SHA-256 file: `20bde8bd5a05ae919032d7aa5401214dea4e05b9df44dfc0c4c5c0ac8296ac31`, `10` doanh nghiệp độc lập hoàn toàn với `54` train và `7` validation), toàn bộ `EvidenceBundleV1` của 4 phương pháp (`lead-k`, `textrank`, `M3a`, `M3b`) được xuất cố định ở `top_k = 15`, `token_budget = 1.024` token `vinai/bartpho-syllable`, `fact_policy = "canonical_fact_sheet"` và `m3b_section_bonus = 0,10` (không tinh chỉnh lại bất kỳ tham số nào trên tập Test).
 
-- **Sửa lỗi âm thầm (silent bug) trước khi bàn giao:** Phát hiện `fact_sheet()` trên dữ liệu thật của TV1 chuẩn hóa kỳ thành `"YYYY-FY"` (`7` ký tự) thay vì `"YYYY"`, khiến nhánh suy diễn YoY và Margin bị bỏ qua nếu chỉ kiểm tra chuỗi 4 chữ số. Sau khi chuẩn hóa tiền tố năm trong `canonical_source_facts()`, mỗi báo cáo sinh trung bình **`54,7` fact `Decimal`** (gồm **`4,9` chỉ số YoY `%`** và **`3,7` chỉ số Margin `%`** có truy vết hai `cell_id`), giúp **`Probe 1 Gold Fact Recall@1024` trên 32 bài Validation tăng từ `31,10%` lên `45,04%` (`+13,94` điểm %)**.
+- **Sửa lỗi âm thầm (silent bug) trước khi bàn giao:** Khử trùng lặp `canonical_source_facts()` theo đúng loại bảng chuẩn (`income_statement` / `balance_sheet` / `cash_flow_statement`, loại bỏ dòng dự phòng & LNST chưa phân phối, bắt buộc YoY tính trên cùng một hàng bảng và sắp ưu tiên `revenue / profit / YoY / Margin` lên đầu), đồng thời xử lý hậu tố `"YYYY-FY"`. Mỗi báo cáo giữ gọn trung bình **`29,9` fact `Decimal` cốt lõi** (gồm **`5,6` chỉ số YoY `%`** và **`3,7` chỉ số Margin `%`**), đưa **`Probe 1 Gold Fact Recall@1024` trên 32 bài Validation đạt `44,07%`** và giữ `100%` doanh thu/lợi nhuận gộp + YoY lọt vào khung `1.024` token của `render_evidence()`. (Trên Validation, `TextRank` có `1/32` mẫu bị `INPUT_DOES_NOT_FIT` do chọn 1 câu dài chạm đúng trần `1.024` token; `Lead-k`, `M3a`, `M3b` đều đạt `32/32 OK`).
 - **Kiểm toán không rò rỉ nhãn (zero-leakage diagnostics) trên 30 báo cáo Gold Test đóng băng (`10` công ty chưa từng thấy):**
 
-| Cấu hình trên 30 Gold Test | `NO_EVIDENCE` | Render `OK <= 1024` | Trúng trang bảng BCTC chính | Đủ 4 mục BCTC (`KQKD+CĐKT+LCTT+TM`) | TB câu chọn | TB token câu | TB token BARTpho hoàn chỉnh |
+| Cấu hình trên 30 Gold Test | `NO_EVIDENCE` | Render `OK <= 1024` | Trúng trang bảng BCTC chính | Đủ 4 mục BCTC (`KQKD+CĐKT+LCTT+TM`) | Probe 1 Section Cov (từ khóa TV4) | TB câu chọn | TB token BARTpho hoàn chỉnh |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `M1: Lead-k` | 0/30 | 30/30 (100%) | 0/30 (0,0%) | 0/30 (0,0%) | 15,0 | 270,4 | 1.010,3 |
-| `M2: TextRank` | 0/30 | 30/30 (100%) | 25/30 (83,3%) | 4/30 (13,3%) | 12,5 | 838,0 | 1.006,6 |
-| `M3a` (BiLSTM thuần) | 0/30 | 30/30 (100%) | 30/30 (100,0%) | 14/30 (46,7%) | 13,2 | 714,0 | 1.010,7 |
-| **`M3b` (+18 Structural + `sqrt pw` + `bonus=0,10`)** | **0/30** | **30/30 (100%)** | **30/30 (100,0%)** | **21/30 (70,0%)** | **13,6** | **828,7** | **1.009,2** |
+| `M1: Lead-k` | 0/30 | 30/30 (100%) | 0/30 (0,0%) | 0/30 (0,0%) | 0/30 (0,0%) | 15,0 | 1.008,4 |
+| `M2: TextRank` | 0/30 | 30/30 (100%) | 25/30 (83,3%) | 4/30 (13,3%) | 0/30 (0,0%) | 12,5 | 996,0 |
+| `M3a` (BiLSTM thuần) | 0/30 | 30/30 (100%) | 30/30 (100,0%) | 14/30 (46,7%) | 4/30 (13,3%) | 13,2 | 1.001,4 |
+| **`M3b` (+18 Structural + `sqrt pw` + `bonus=0,10`)** | **0/30** | **30/30 (100%)** | **30/30 (100,0%)** | **21/30 (70,0%)** | **2/30 (6,7%)** | **13,6** | **1.000,4** |
 
 - **Gói bàn giao cục bộ đã kiểm SHA-256 (`artifacts/tv2-handoff-v2-complete/`):**
-  - `bundles/test/lead-k.jsonl` (`30` dòng): `4c1e1fce4f439be4a2346f1ccd768fa100bcdd2b8c9572da1a278023531e094f`
-  - `bundles/test/textrank.jsonl` (`30` dòng): `4b90be9ab8a3386f7f89b69e5815c0a92b190f6832b8dc80e5dfd355bd8fc2a1`
-  - `bundles/test/M3a.jsonl` (`30` dòng): `0aceadd5e7f3944b9dc47fe9f23ae5690002c6f74933f0d0f39758ec84666085`
-  - `bundles/test/M3b.jsonl` (`30` dòng): `65f6f0acd3b76d6b8aeb740aa7fd14f382fdae2aa4c684cc32d4b2a970c83525`
+  - `bundles/test/lead-k.jsonl` (`30` dòng): `60746cb88fe1bcf1fb9290776903faee50ba9c0b8428e921b578676c60a93267`
+  - `bundles/test/textrank.jsonl` (`30` dòng): `2ee838447888266ee70e2daffedff6df7121d73d9bf123c078d5000bde8f892c`
+  - `bundles/test/M3a.jsonl` (`30` dòng): `6494616922d842b75e4252b392b2d89987b9d4510f0bd4ebe298f1146b79bfbb`
+  - `bundles/test/M3b.jsonl` (`30` dòng): `e1e4c88f8d670064e0648a1c7c4a09bf2490191e605709bb0e676dc6cf323d15`
