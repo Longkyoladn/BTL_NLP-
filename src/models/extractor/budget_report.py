@@ -39,6 +39,8 @@ def audit_bundle(
                 raise
             status = "INPUT_DOES_NOT_FIT"
         else:
+            if rendered.input_tokens > config.max_input_tokens:
+                raise ValueError("Input budget overflow in rendered evidence")
             status = "OK"
             input_tokens = rendered.input_tokens
             kept_sentences = rendered.sentence_ids

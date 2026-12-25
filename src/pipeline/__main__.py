@@ -51,6 +51,23 @@ def main(argv: list[str] | None = None) -> int:
         default="cpu",
         help="Device for BiLSTM extractor inference (default: cpu).",
     )
+    parser.add_argument(
+        "--extractor-tokenizer",
+        default=None,
+        help="Optional BARTpho tokenizer name/path for exact token-budget extraction.",
+    )
+    parser.add_argument(
+        "--section-bonus",
+        type=float,
+        default=None,
+        help="Optional section diversity bonus for extraction (e.g. 0.10 for M3b/M4).",
+    )
+    parser.add_argument(
+        "--fact-policy",
+        choices=["raw", "canonical_fact_sheet"],
+        default="raw",
+        help="Fact attachment policy for extraction (use canonical_fact_sheet for official V2).",
+    )
     parser.add_argument("--top-k", type=int, default=8)
     parser.add_argument("--token-budget", type=int, default=300)
     parser.add_argument("--reference-period", default=None)
@@ -82,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
             str(args.extractor_checkpoint) if args.extractor_checkpoint is not None else None
         ),
         extractor_device=args.extractor_device,
+        extractor_tokenizer=args.extractor_tokenizer,
+        section_bonus=args.section_bonus,
+        fact_policy=args.fact_policy,
         top_k=args.top_k,
         token_budget=args.token_budget,
         reference_period=ref_period,

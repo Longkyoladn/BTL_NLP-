@@ -214,3 +214,127 @@ def test_pipeline_runs_with_bilstm_checkpoint(tmp_path: Path):
     assert result.overall_status == "VERIFIED"
     assert result.evidence_bundle["method"] == "bilstm"
     assert len(result.evidence_bundle["facts"]) == 2
+
+
+def test_m3b_and_m4_share_identical_evidence_and_first_draft_before_verifier_retry(
+    tmp_path: Path,
+):
+    from src.models.extractor.bartpho import BartphoCounter
+    from src.models.extractor.checkpoint import CHECKPOINT_VERSION, save_checkpoint
+    from src.models.extractor.infer import ExtractorInference
+    from src.models.extractor.model import BiLSTMAttention
+    from src.models.extractor.tokenizer import Vocabulary
+
+    doc = build_golden_demo_document()
+    doc["metadata"] = {"report_scope": "consolidated"}
+    doc["provenance"] = {"sha256": "0" * 64}
+    doc["sentences"][0]["section"] = "KQKD"
+    doc["sentences"][2]["section"] = "LCTT"
+    doc["tables"][0]["section_type"] = "income_statement"
+    doc["tables"][0]["headers"] = ["Chỉ tiêu", "2025"]
+    doc["tables"][0]["cells"][0].update(
+        {
+            "document_id": doc["document_id"],
+            "row_label": "Doanh thu thuần",
+            "raw_text": "1.000",
+            "normalized_value": "1000000000000",
+            "raw_unit": "tỷ đồng",
+            "normalized_unit": "VND",
+            "scale_factor": "1000000000",
+            "period": "2025-FY",
+        }
+    )
+    doc["tables"][0]["cells"][1].update(
+        {
+            "document_id": doc["document_id"],
+            "row_label": "Lợi nhuận sau thuế",
+            "raw_text": "120",
+            "normalized_value": "120000000000",
+            "raw_unit": "tỷ đồng",
+            "normalized_unit": "VND",
+            "scale_factor": "1000000000",
+            "period": "2025-FY",
+        }
+    )
+    vocab = Vocabulary.from_training_records([doc], {doc["document_id"]: "train"})
+    model = BiLSTMAttention(
+        len(vocab.tokens), embedding_dim=16, hidden_size=8, use_structural_features=True
+    )
+    ckpt_path = tmp_path / "m3b_smoke.ckpt"
+    save_checkpoint(
+        ckpt_path,
+        {
+            "checkpoint_version": CHECKPOINT_VERSION,
+            "architecture": "bilstm_attention_v1",
+            "epoch": 1,
+            "vocabulary": list(vocab.tokens),
+            "config": {
+                "embedding_dim": 16,
+                "hidden_size": 8,
+                "window_size": 8,
+                "overlap": 2,
+                "max_tokens": 32,
+                "use_structural_features": True,
+                "selection_section_bonus": 0.10,
+            },
+            "model": model.state_dict(),
+        },
+    )
+
+    class WordTokenizer:
+        def encode(self, text: str, *, add_special_tokens: bool = True) -> list[int]:
+            return list(range(len(text.split()) + (2 if add_special_tokens else 0)))
+
+    counter = BartphoCounter("mock-bartpho", WordTokenizer())
+    standalone_infer = ExtractorInference(ckpt_path, device="cpu")
+    m3b_bundle = standalone_infer.extract(
+        doc,
+        top_k=15,
+        token_budget=1024,
+        counter=counter,
+        section_bonus=0.10,
+        fact_policy="canonical_fact_sheet",
+    )
+
+    seen_attempts: list[tuple[dict, list | None]] = []
+
+    def tracking_generator(bundle, feedback):
+        seen_attempts.append((bundle, feedback))
+        draft = default_mock_generator(bundle, feedback)
+        if feedback is None:
+            draft["business_results"] = (
+                "Doanh thu thuần năm 2025 đạt 9.999 tỷ đồng. "
+                "Các chỉ tiêu doanh thu và kết quả kinh doanh được tổng hợp từ nguồn."
+            )
+        return draft
+
+    m3b_first_draft = tracking_generator(m3b_bundle, None)
+    seen_attempts.clear()
+
+    # M4 reusing M3b bundle + first draft must verify identical first draft, then retry once with feedback
+    res_m4 = run_pipeline(
+        doc,
+        config=PipelineConfig(
+            extractor_method="bilstm",
+            extractor_checkpoint=str(ckpt_path),
+            section_bonus=0.10,
+            fact_policy="canonical_fact_sheet",
+            top_k=15,
+            token_budget=1024,
+            max_retries=1,
+            reference_period="2025-FY",
+        ),
+        generator=tracking_generator,
+        evidence_bundle=m3b_bundle,
+        initial_draft=m3b_first_draft,
+    )
+    assert res_m4.evidence_bundle == m3b_bundle
+    assert res_m4.retries_used == 1
+    assert res_m4.overall_status == "VERIFIED"
+    assert len(seen_attempts) == 1 and seen_attempts[0][1] is not None
+
+    with pytest.raises(ValueError, match="document_id"):
+        run_pipeline(
+            doc,
+            evidence_bundle={**m3b_bundle, "document_id": "wrong-doc-id"},
+        )

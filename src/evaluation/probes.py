@@ -85,6 +85,8 @@ _METRIC_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 _UNIT_KEYWORDS = ("tỷ", "triệu", "nghìn", "ngàn", "đồng", "vnđ", "vnd", "%", "phần trăm")
+_TV1_CORE_SECTIONS = frozenset({"KQKD", "CĐKT", "LCTT", "Thuyết minh"})
+_TABLE_CELL_ID_RE = re.compile(r"^p\d+-t\d+-r\d+-c\d+$")
 
 # Matches standalone numeric tokens (including Vietnamese thousand dots / decimal commas,
 # accounting parentheses, and optional leading sign/negative words) with numeric boundaries.
@@ -216,39 +218,120 @@ def _sentence_matches_gold_fact(
 # ---------------------------------------------------------------------------
 
 
+def _resolve_gold_sentence_ids(
+    gold: dict[str, Any],
+    source_doc: dict[str, Any] | None = None,
+) -> set[str]:
+    """Filter `gold_extractive_ids` to valid sentence IDs, excluding table `cell_id` entries."""
+    raw_ids = [str(gid) for gid in gold.get("gold_extractive_ids", []) if gid]
+    if source_doc is not None and isinstance(source_doc.get("sentences"), list):
+        valid = {
+            str(s["sentence_id"])
+            for s in source_doc["sentences"]
+            if isinstance(s, dict) and s.get("sentence_id")
+        }
+        return {gid for gid in raw_ids if gid in valid}
+    if isinstance(gold.get("sentences"), list):
+        valid = {
+            str(s["sentence_id"])
+            for s in gold["sentences"]
+            if isinstance(s, dict) and s.get("sentence_id")
+        }
+        return {gid for gid in raw_ids if gid in valid}
+    geb = gold.get("gold_evidence_bundle")
+    if isinstance(geb, dict) and isinstance(geb.get("sentences"), list):
+        valid = {
+            str(s["sentence_id"])
+            for s in geb["sentences"]
+            if isinstance(s, dict) and s.get("sentence_id")
+        }
+        return {gid for gid in raw_ids if gid in valid}
+    cell_ids = {
+        str(c["cell_id"])
+        for t in gold.get("tables", [])
+        if isinstance(t, dict)
+        for c in t.get("cells", [])
+        if isinstance(c, dict) and c.get("cell_id")
+    }
+    return {gid for gid in raw_ids if gid not in cell_ids and not _TABLE_CELL_ID_RE.match(gid)}
+
+
 def evaluate_information_bottleneck(
     bundles: list[EvidenceBundleV1Contract],
     gold_records: list[dict[str, Any]],
+    *,
+    source_records: dict[str, dict[str, Any]] | list[dict[str, Any]] | None = None,
 ) -> dict[str, float]:
     """Measure TV2 information retention within the 1024-token budget."""
-    if not bundles or len(bundles) != len(gold_records):
+    if not bundles and not gold_records:
         return {
             "gold_fact_recall_1024": 0.0,
             "gold_fact_recall_at_budget": 0.0,
+            "fact_recall_sentences_only": 0.0,
+            "fact_recall_facts_only": 0.0,
+            "sentence_precision_1024": 0.0,
             "sentence_recall_1024": 0.0,
             "sentence_f1_1024": 0.0,
             "section_coverage_rate": 0.0,
+            "tv4_section_coverage_rate": 0.0,
+            "tv1_section_coverage_rate": 0.0,
         }
+    if len(bundles) != len(gold_records):
+        raise ValueError(
+            f"Bundle count ({len(bundles)}) must match gold_records count ({len(gold_records)})"
+        )
+
+    src_by_id: dict[str, dict[str, Any]] = {}
+    if isinstance(source_records, dict):
+        src_by_id = source_records
+    elif isinstance(source_records, list):
+        for record in source_records:
+            doc_id = str(record.get("document_id") or "")
+            if not doc_id or doc_id in src_by_id:
+                raise ValueError(f"Invalid or duplicate source document_id: {doc_id!r}")
+            src_by_id[doc_id] = record
+
+    has_gold_doc_ids = any("document_id" in g for g in gold_records)
+    seen_doc_ids: set[str] = set()
+    for idx, (bundle, gold) in enumerate(zip(bundles, gold_records)):
+        if has_gold_doc_ids:
+            gold_doc_id = gold.get("document_id")
+            if gold_doc_id != bundle.document_id:
+                raise ValueError(
+                    f"Document ID mismatch at index {idx}: "
+                    f"bundle={bundle.document_id!r}, gold={gold_doc_id!r}"
+                )
+            if bundle.document_id in seen_doc_ids:
+                raise ValueError(
+                    f"Duplicate document_id in Probe 1 evaluation: {bundle.document_id!r}"
+                )
+            seen_doc_ids.add(bundle.document_id)
+        if src_by_id and bundle.document_id not in src_by_id:
+            raise ValueError(f"Missing source record for document_id: {bundle.document_id!r}")
 
     fact_recalls: list[float] = []
+    fact_recalls_sentences_only: list[float] = []
+    fact_recalls_facts_only: list[float] = []
+    sent_precisions: list[float] = []
     sent_recalls: list[float] = []
     sent_f1s: list[float] = []
     full_section_count = 0
+    tv1_full_section_count = 0
 
     for bundle, gold in zip(bundles, gold_records):
-        # 1. Gold Fact Recall@1024
+        # 1. Gold Fact Recall@1024 (decomposed into facts-only, sentences-only, and combined)
         gold_facts = gold.get("facts", [])
         bundle_facts = bundle.facts
 
         if gold_facts:
             matched_facts = 0
+            matched_facts_only = 0
+            matched_sentences_only = 0
             for gf in gold_facts:
                 g_metric = str(gf.get("metric", "")).strip()
                 g_val = _parse_fact_decimal(gf.get("value", gf.get("normalized_value")))
                 g_unit = _parse_fact_unit(gf)
-                g_period = (
-                    normalize_period_v1(str(gf["period"])) if gf.get("period") else None
-                )
+                g_period = normalize_period_v1(str(gf["period"])) if gf.get("period") else None
                 in_facts = False
                 if g_metric and g_val is not None and g_unit is not None:
                     for bf in bundle_facts:
@@ -269,37 +352,54 @@ def evaluate_information_bottleneck(
                             in_facts = True
                             break
                 in_sentences = False
-                if not in_facts and g_metric and g_val is not None and g_unit is not None:
+                if g_metric and g_val is not None and g_unit is not None:
                     in_sentences = any(
                         _sentence_matches_gold_fact(s.text, g_metric, g_val, g_unit)
                         for s in bundle.sentences
                     )
+                if in_facts:
+                    matched_facts_only += 1
+                if in_sentences:
+                    matched_sentences_only += 1
                 if in_facts or in_sentences:
                     matched_facts += 1
-            fact_recalls.append(matched_facts / len(gold_facts))
+            denom = len(gold_facts)
+            fact_recalls.append(matched_facts / denom)
+            fact_recalls_facts_only.append(matched_facts_only / denom)
+            fact_recalls_sentences_only.append(matched_sentences_only / denom)
         else:
             fact_recalls.append(1.0)
+            fact_recalls_facts_only.append(1.0)
+            fact_recalls_sentences_only.append(1.0)
 
-        # 2. Sentence Recall@1024 & F1
+        # 2. Sentence Recall@1024 & F1 (strictly on valid sentence IDs, excluding cell IDs)
         pred_ids = _bundle_sentence_ids(bundle)
-        gold_ids = set(gold.get("gold_extractive_ids", []))
+        gold_ids = _resolve_gold_sentence_ids(gold, src_by_id.get(bundle.document_id))
         if gold_ids:
             tp = len(pred_ids & gold_ids)
             rec = tp / len(gold_ids)
             prec = tp / len(pred_ids) if pred_ids else 0.0
             f1 = (2 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+            sent_precisions.append(prec)
             sent_recalls.append(rec)
             sent_f1s.append(f1)
         else:
+            sent_precisions.append(1.0)
             sent_recalls.append(1.0)
             sent_f1s.append(1.0)
 
-        # 3. Section Coverage Rate (TV1 section metadata + keyword fallback)
+        # 3. Section Coverage Rate: distinguish TV1 4 structural sections vs TV4 4 summary roles
         covered_set: set[str] = set()
+        tv1_covered_set: set[str] = set()
         for sent in bundle.sentences:
             raw_sec = getattr(sent, "section", None)
-            if isinstance(raw_sec, str) and raw_sec in _TV1_SECTION_TO_SUMMARY_SECTIONS:
-                covered_set.update(_TV1_SECTION_TO_SUMMARY_SECTIONS[raw_sec])
+            if isinstance(raw_sec, str):
+                if raw_sec in _TV1_CORE_SECTIONS:
+                    tv1_covered_set.add(raw_sec)
+                if raw_sec in _TV1_SECTION_TO_SUMMARY_SECTIONS:
+                    covered_set.update(_TV1_SECTION_TO_SUMMARY_SECTIONS[raw_sec])
+        if len(tv1_covered_set) == len(_TV1_CORE_SECTIONS):
+            tv1_full_section_count += 1
         bundle_txt_lower = _bundle_text(bundle).lower()
         for sec in REQUIRED_SECTIONS:
             if any(kw in bundle_txt_lower for kw in _SECTION_KEYWORDS[sec]):
@@ -309,12 +409,18 @@ def evaluate_information_bottleneck(
 
     n = len(bundles)
     avg_fact_recall = round(sum(fact_recalls) / n, 4)
+    tv4_sec_rate = round(full_section_count / n, 4)
     return {
         "gold_fact_recall_1024": avg_fact_recall,
         "gold_fact_recall_at_budget": avg_fact_recall,
+        "fact_recall_sentences_only": round(sum(fact_recalls_sentences_only) / n, 4),
+        "fact_recall_facts_only": round(sum(fact_recalls_facts_only) / n, 4),
+        "sentence_precision_1024": round(sum(sent_precisions) / n, 4),
         "sentence_recall_1024": round(sum(sent_recalls) / n, 4),
         "sentence_f1_1024": round(sum(sent_f1s) / n, 4),
-        "section_coverage_rate": round(full_section_count / n, 4),
+        "section_coverage_rate": tv4_sec_rate,
+        "tv4_section_coverage_rate": tv4_sec_rate,
+        "tv1_section_coverage_rate": round(tv1_full_section_count / n, 4),
     }
 
 
@@ -507,9 +613,7 @@ def summarize_noise_sensitivity(
             {
                 "noise_ratio": ratio,
                 "number_precision": round(float(m.get("number_precision", 0.0)), 4),
-                "unsupported_claim_rate": round(
-                    float(m.get("unsupported_claim_rate", 0.0)), 4
-                ),
+                "unsupported_claim_rate": round(float(m.get("unsupported_claim_rate", 0.0)), 4),
             }
         )
     return curve
@@ -635,9 +739,7 @@ def evaluate_perturbation_faithfulness(
                 break
             matched = False
             for found_val, _ in extracted_numbers:
-                if (found_val < 0) != (target_val < 0) and not (
-                    found_val == 0 and target_val == 0
-                ):
+                if (found_val < 0) != (target_val < 0) and not (found_val == 0 and target_val == 0):
                     continue
                 if found_val == target_val or abs(found_val - target_val) <= Decimal("0.01"):
                     matched = True
@@ -676,8 +778,7 @@ def build_diagnostic_probe_report(
             noise_curve[key] = round(float(metrics.get("number_precision", 0.0)), 4)
 
     attributions = [
-        ErrorAttributionItemV1.model_validate(item)
-        for item in probe2.get("attributed_claims", [])
+        ErrorAttributionItemV1.model_validate(item) for item in probe2.get("attributed_claims", [])
     ]
     faithfulness = (
         float(probe4["evidence_faithfulness_rate"])

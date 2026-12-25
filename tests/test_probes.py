@@ -454,8 +454,16 @@ def test_build_diagnostic_probe_report_validates_v2_contract() -> None:
 
 def test_tv4_v2_runner_silver_filter_and_min_gold_freeze_guard(tmp_path: Path) -> None:
     # Silver filter accepts verified candidate and rejects bad numbers
-    good = _make_summary("Doanh thu thuần đạt 1.000 tỷ đồng.", fin="Tổng tài sản 5.000 tỷ đồng.", rsk="Không có rủi ro nổi bật.")
-    bad = _make_summary("Doanh thu thuần đạt 9.999 tỷ đồng.", fin="Tổng tài sản 5.000 tỷ đồng.", rsk="Không có rủi ro nổi bật.")
+    good = _make_summary(
+        "Doanh thu thuần đạt 1.000 tỷ đồng.",
+        fin="Tổng tài sản 5.000 tỷ đồng.",
+        rsk="Không có rủi ro nổi bật.",
+    )
+    bad = _make_summary(
+        "Doanh thu thuần đạt 9.999 tỷ đồng.",
+        fin="Tổng tài sản 5.000 tỷ đồng.",
+        rsk="Không có rủi ro nổi bật.",
+    )
     facts = [
         {
             "fact_id": "f1",
@@ -476,8 +484,18 @@ def test_tv4_v2_runner_silver_filter_and_min_gold_freeze_guard(tmp_path: Path) -
     ]
     res = filter_verified_silver(
         [
-            {"document_id": "ok_1", "period": "2025-Q4", "facts": facts, "gold_summary": good.model_dump()},
-            {"document_id": "bad_1", "period": "2025-Q4", "facts": facts, "gold_summary": bad.model_dump()},
+            {
+                "document_id": "ok_1",
+                "period": "2025-Q4",
+                "facts": facts,
+                "gold_summary": good.model_dump(),
+            },
+            {
+                "document_id": "bad_1",
+                "period": "2025-Q4",
+                "facts": facts,
+                "gold_summary": bad.model_dump(),
+            },
         ]
     )
     assert res["accepted_count"] == 1
@@ -487,6 +505,112 @@ def test_tv4_v2_runner_silver_filter_and_min_gold_freeze_guard(tmp_path: Path) -
     # Freeze guard refuses under-sized Gold Test manifests (< 30 samples)
     test_dir = tmp_path / "test"
     test_dir.mkdir()
-    (test_dir / "only_one.json").write_text('{"document_id": "d1", "company_id": "VNM"}', encoding="utf-8")
+    (test_dir / "only_one.json").write_text(
+        '{"document_id": "d1", "company_id": "VNM"}', encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="minimum required: 30"):
         freeze_gold_test_v2(test_dir, tmp_path / "frozen.json", min_samples=30)
+
+
+def test_probe1_filters_mixed_cell_ids_checks_doc_alignment_and_decomposes_fact_recall() -> None:
+    bundle = EvidenceBundleV1Contract(
+        document_id="doc_mix",
+        status="OK",
+        method="bilstm",
+        tokens_used=60,
+        sentences=[
+            EvidenceSentenceV1(
+                document_id="doc_mix",
+                sentence_id="p1-s1",
+                page=1,
+                text="Doanh thu thuần đạt 1.000 tỷ đồng.",
+                salience_score=0.95,
+                source_order=0,
+                section="KQKD",
+            ),
+            EvidenceSentenceV1(
+                document_id="doc_mix",
+                sentence_id="p2-s1",
+                page=2,
+                text="Bảng cân đối kế toán ổn định.",
+                salience_score=0.90,
+                source_order=1,
+                section="CĐKT",
+            ),
+            EvidenceSentenceV1(
+                document_id="doc_mix",
+                sentence_id="p3-s1",
+                page=3,
+                text="Báo cáo lưu chuyển tiền tệ.",
+                salience_score=0.85,
+                source_order=2,
+                section="LCTT",
+            ),
+            EvidenceSentenceV1(
+                document_id="doc_mix",
+                sentence_id="p4-s1",
+                page=4,
+                text="Thuyết minh chung của doanh nghiệp.",
+                salience_score=0.80,
+                source_order=3,
+                section="Thuyết minh",
+            ),
+        ],
+        facts=[
+            {
+                "fact_id": "f_cfo",
+                "metric": "cfo",
+                "value": "250",
+                "unit": "billion_VND",
+                "period": "2024-FY",
+            }
+        ],
+    )
+    gold_mixed = [
+        {
+            "document_id": "doc_mix",
+            "gold_extractive_ids": [
+                "p1-s1",
+                "p2-s1",
+                "p3-s1",
+                "p4-s1",
+                "p1-t1-r1-c1",
+                "p2-t1-r5-c2",
+                "custom_cell_99",
+            ],
+            "facts": [
+                {"metric": "revenue", "value": "1000", "unit": "billion_VND", "period": "2024-FY"},
+                {"metric": "cfo", "value": "250", "unit": "billion_VND", "period": "2024-FY"},
+            ],
+        }
+    ]
+    source_docs = [
+        {
+            "document_id": "doc_mix",
+            "sentences": [
+                {"sentence_id": "p1-s1"},
+                {"sentence_id": "p2-s1"},
+                {"sentence_id": "p3-s1"},
+                {"sentence_id": "p4-s1"},
+            ],
+            "tables": [{"table_id": "t1", "cells": [{"cell_id": "custom_cell_99"}]}],
+        }
+    ]
+    res = evaluate_information_bottleneck([bundle], gold_mixed, source_records=source_docs)
+    assert res["sentence_precision_1024"] == 1.0
+    assert res["sentence_recall_1024"] == 1.0
+    assert res["sentence_f1_1024"] == 1.0
+    # Revenue is only in sentences (0.5), CFO is only in canonical facts (0.5), combined = 1.0
+    assert res["fact_recall_sentences_only"] == 0.5
+    assert res["fact_recall_facts_only"] == 0.5
+    assert res["gold_fact_recall_1024"] == 1.0
+    # All 4 TV1 BCTC sections covered (1.0), whereas TV4 drivers/risks keywords are absent (0.0)
+    assert res["tv1_section_coverage_rate"] == 1.0
+    assert res["tv4_section_coverage_rate"] == 0.0
+    assert res["section_coverage_rate"] == 0.0
+
+    # Document-ID alignment and length mismatch must fail closed
+    with pytest.raises(ValueError, match="Document ID mismatch"):
+        evaluate_information_bottleneck([bundle], [{**gold_mixed[0], "document_id": "other_doc"}])
+    with pytest.raises(ValueError, match="must match"):
+        evaluate_information_bottleneck([bundle], [])

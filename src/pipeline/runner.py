@@ -9,6 +9,7 @@ Provides:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import subprocess
@@ -34,6 +35,9 @@ class PipelineConfig:
     extractor_method: str = "lead-k"
     extractor_checkpoint: Optional[str] = None
     extractor_device: str = "cpu"
+    extractor_tokenizer: Optional[str] = None
+    section_bonus: Optional[float] = None
+    fact_policy: Literal["raw", "canonical_fact_sheet"] = "raw"
     top_k: int = 8
     token_budget: int = 300
     max_retries: int = 1
@@ -169,10 +173,10 @@ def default_mock_generator(
 
 def _run_extractor(document: dict[str, Any], config: PipelineConfig) -> dict[str, Any]:
     """Run TV2 extractor (lead-k, textrank, or BiLSTM-Attention checkpoint)."""
+    from src.models.extractor.bartpho import BartphoCounter
     from src.models.extractor.baselines import score_baseline
-    from src.models.extractor.evidence import build_evidence_bundle
+    from src.models.extractor.evidence import extract_ranked
     from src.models.extractor.records import validate_document
-    from src.models.extractor.selection import select_sentences
 
     validated = validate_document(document)
     if config.extractor_method == "bilstm":
@@ -185,19 +189,29 @@ def _run_extractor(document: dict[str, Any], config: PipelineConfig) -> dict[str
         )
         scores = salience_scores(infer.logits(validated))
         actual_method = "bilstm"
+        bonus = (
+            float(infer.config.get("selection_section_bonus", 0.0))
+            if config.section_bonus is None
+            else config.section_bonus
+        )
     else:
         actual_method, scores = score_baseline(
             config.extractor_method, validated["sentences"], neighbors=8
         )
-    selected, tokens_used = select_sentences(
-        validated["sentences"], scores, top_k=config.top_k, token_budget=config.token_budget
+        bonus = 0.0 if config.section_bonus is None else config.section_bonus
+    counter = (
+        BartphoCounter.load(config.extractor_tokenizer) if config.extractor_tokenizer else None
     )
-    return build_evidence_bundle(
+    return extract_ranked(
         validated,
-        selected,
+        scores,
         method=actual_method,
-        tokens_used=tokens_used,
+        top_k=config.top_k,
+        token_budget=config.token_budget,
+        counter=counter,
         include_page_table_facts=True,
+        section_bonus=bonus,
+        fact_policy=config.fact_policy,
     )
 
 
@@ -296,6 +310,9 @@ def run_pipeline(
     document: dict[str, Any],
     config: Optional[PipelineConfig] = None,
     generator: Optional[GeneratorFn] = None,
+    *,
+    evidence_bundle: Optional[dict[str, Any]] = None,
+    initial_draft: Optional[dict[str, Any]] = None,
 ) -> PipelineResult:
     """Execute DocumentRecordV1 -> EvidenceBundleV1 -> SummaryDraftV1 -> VerifiedSummaryV1."""
     from src.models.generator import BartphoGenerator, GenerationError, GeneratorConfig
@@ -329,9 +346,15 @@ def run_pipeline(
     doc_contract = DocumentRecordV1Contract.model_validate(document)
     warnings: list[str] = []
 
-    # 2. Extractor stage (TV2)
-    bundle = _run_extractor(document, cfg)
-    EvidenceBundleV1Contract.model_validate(bundle)
+    # 2. Extractor stage (TV2) — reuse precomputed M3b bundle when provided for exact M3b/M4 parity
+    if evidence_bundle is not None:
+        validated_bundle = EvidenceBundleV1Contract.model_validate(evidence_bundle)
+        if validated_bundle.document_id != doc_contract.document_id:
+            raise ValueError("Provided evidence_bundle document_id does not match input document")
+        bundle = copy.deepcopy(evidence_bundle)
+    else:
+        bundle = _run_extractor(document, cfg)
+        EvidenceBundleV1Contract.model_validate(bundle)
     if bundle.get("status") == "NO_EVIDENCE":
         warnings.append("EXTRACTOR_NO_EVIDENCE")
 
@@ -342,7 +365,10 @@ def run_pipeline(
     verified_dict: dict[str, Any] = {}
 
     for attempt in range(cfg.max_retries + 1):
-        draft_dict = gen_fn(bundle, feedback)
+        if attempt == 0 and initial_draft is not None:
+            draft_dict = copy.deepcopy(initial_draft)
+        else:
+            draft_dict = gen_fn(bundle, feedback)
         verified_dict = _run_verifier(draft_dict, fact_dicts, cfg)
         if verified_dict.get("overall_status") == "VERIFIED":
             break
@@ -368,6 +394,9 @@ def run_pipeline(
             "extractor_method": cfg.extractor_method,
             "extractor_checkpoint": cfg.extractor_checkpoint,
             "extractor_device": cfg.extractor_device,
+            "extractor_tokenizer": cfg.extractor_tokenizer,
+            "section_bonus": cfg.section_bonus,
+            "fact_policy": cfg.fact_policy,
             "top_k": cfg.top_k,
             "token_budget": cfg.token_budget,
             "max_retries": cfg.max_retries,
