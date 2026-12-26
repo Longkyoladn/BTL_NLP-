@@ -9,6 +9,7 @@ Provides:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import subprocess
@@ -27,6 +28,7 @@ from schemas.contracts import (
     compute_run_id,
     to_verifier_fact_dict,
 )
+from src.data.manifest import canonical, digest
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,9 @@ class PipelineConfig:
     model_version: str = "extractor:lead-k+generator:mock-v1+verifier:v1"
     generator_backend: Literal["mock", "bartpho"] = "mock"
     generator_config: Optional[str] = None
+    extractor_tokenizer: Optional[str] = field(default=None, kw_only=True)
+    section_bonus: Optional[float] = field(default=None, kw_only=True)
+    fact_policy: Literal["raw", "canonical_fact_sheet"] = field(default="raw", kw_only=True)
 
 
 @dataclass
@@ -169,10 +174,10 @@ def default_mock_generator(
 
 def _run_extractor(document: dict[str, Any], config: PipelineConfig) -> dict[str, Any]:
     """Run TV2 extractor (lead-k, textrank, or BiLSTM-Attention checkpoint)."""
+    from src.models.extractor.bartpho import BartphoCounter
     from src.models.extractor.baselines import score_baseline
-    from src.models.extractor.evidence import build_evidence_bundle
+    from src.models.extractor.evidence import extract_ranked
     from src.models.extractor.records import validate_document
-    from src.models.extractor.selection import select_sentences
 
     validated = validate_document(document)
     if config.extractor_method == "bilstm":
@@ -185,19 +190,29 @@ def _run_extractor(document: dict[str, Any], config: PipelineConfig) -> dict[str
         )
         scores = salience_scores(infer.logits(validated))
         actual_method = "bilstm"
+        bonus = (
+            float(infer.config.get("selection_section_bonus", 0.0))
+            if config.section_bonus is None
+            else config.section_bonus
+        )
     else:
         actual_method, scores = score_baseline(
             config.extractor_method, validated["sentences"], neighbors=8
         )
-    selected, tokens_used = select_sentences(
-        validated["sentences"], scores, top_k=config.top_k, token_budget=config.token_budget
+        bonus = 0.0 if config.section_bonus is None else config.section_bonus
+    counter = (
+        BartphoCounter.load(config.extractor_tokenizer) if config.extractor_tokenizer else None
     )
-    return build_evidence_bundle(
+    return extract_ranked(
         validated,
-        selected,
+        scores,
         method=actual_method,
-        tokens_used=tokens_used,
+        top_k=config.top_k,
+        token_budget=config.token_budget,
+        counter=counter,
         include_page_table_facts=True,
+        section_bonus=bonus,
+        fact_policy=config.fact_policy,
     )
 
 
@@ -222,7 +237,7 @@ def _adapt_bundle_facts_for_verifier(
     }
     default_rt = document.get("report_type")
     default_period = (document.get("period_end") or "")[:4] or "unknown"
-    raw_facts = bundle.get("facts") or document.get("facts") or []
+    raw_facts = bundle.get("facts") or []
     adapted: list[dict[str, Any]] = []
     for raw in raw_facts:
         raw_metric = str(raw.get("metric", "")).strip()
@@ -236,6 +251,86 @@ def _adapt_bundle_facts_for_verifier(
         if fact_v1 is not None:
             adapted.append(to_verifier_fact_dict(fact_v1))
     return adapted
+
+
+def _validate_reused_bundle(document: dict[str, Any], bundle: dict[str, Any]) -> None:
+    from src.models.extractor.evidence import build_evidence_bundle, canonical_source_facts
+    from src.models.extractor.records import source_fingerprint, validate_document
+
+    validated = EvidenceBundleV1Contract.model_validate(bundle)
+    document_id = document["document_id"]
+    if validated.document_id != document_id:
+        raise ValueError("Provided evidence_bundle document_id does not match input document")
+    if bundle.get("source_fingerprint") != source_fingerprint(document):
+        raise ValueError(
+            "Provided evidence_bundle source_fingerprint does not match input document"
+        )
+    validate_document(document)
+
+    sentences = bundle.get("sentences", [])
+    source = {s["sentence_id"]: s for s in document["sentences"]}
+    selected_ids = [s.sentence_id for s in validated.sentences]
+    if len(set(selected_ids)) != len(selected_ids) or any(
+        sid not in source for sid in selected_ids
+    ):
+        raise ValueError("Provided evidence_bundle sentence provenance is invalid")
+    expected = build_evidence_bundle(
+        document,
+        [
+            {**source[sid], "salience_score": sentence["salience_score"]}
+            for sid, sentence in zip(selected_ids, sentences, strict=True)
+        ],
+        method=validated.method,
+        tokens_used=validated.tokens_used,
+        include_page_table_facts=True,
+    )
+    if canonical(sentences) != canonical(expected["sentences"]) or any(
+        bundle.get(key) != expected.get(key)
+        for key in (
+            "status",
+            "company_id",
+            "report_type",
+            "period_end",
+            "source_url",
+            "data_version",
+            "provenance",
+        )
+    ):
+        raise ValueError("Provided evidence_bundle provenance does not match input document")
+
+    allowed_facts = expected["facts"]
+    if sentences and bundle.get("fact_policy") == "canonical_fact_sheet":
+        allowed_facts = canonical_source_facts(document) or allowed_facts
+    if not validated.facts:
+        return
+    source_pages = {p["page"] for p in document["pages"]}
+    evidence_pages = {sid: s["page"] for sid, s in source.items()}
+    for table in document.get("tables", []):
+        for cell in table.get("cells", []):
+            cell_id = cell.get("cell_id")
+            page = table.get("page")
+            if (
+                not cell_id
+                or cell_id in evidence_pages
+                or page not in source_pages
+                or cell.get("page", page) != page
+                or table.get("document_id", document_id) != document_id
+                or cell.get("document_id", document_id) != document_id
+                or cell.get("table_id", table.get("table_id")) != table.get("table_id")
+            ):
+                raise ValueError("Source table cell provenance is invalid")
+            evidence_pages[cell_id] = page
+    allowed_payloads = {
+        canonical(fact)
+        for fact in allowed_facts
+        if all(ref in evidence_pages for ref in fact["evidence_ids"])
+        and (
+            fact.get("page") is None
+            or fact["page"] in {evidence_pages[ref] for ref in fact["evidence_ids"]}
+        )
+    }
+    if any(canonical(fact) not in allowed_payloads for fact in validated.facts):
+        raise ValueError("Provided evidence_bundle facts do not match source evidence")
 
 
 def _run_verifier(
@@ -296,6 +391,9 @@ def run_pipeline(
     document: dict[str, Any],
     config: Optional[PipelineConfig] = None,
     generator: Optional[GeneratorFn] = None,
+    *,
+    evidence_bundle: Optional[dict[str, Any]] = None,
+    initial_draft: Optional[dict[str, Any]] = None,
 ) -> PipelineResult:
     """Execute DocumentRecordV1 -> EvidenceBundleV1 -> SummaryDraftV1 -> VerifiedSummaryV1."""
     from src.models.generator import BartphoGenerator, GenerationError, GeneratorConfig
@@ -329,9 +427,13 @@ def run_pipeline(
     doc_contract = DocumentRecordV1Contract.model_validate(document)
     warnings: list[str] = []
 
-    # 2. Extractor stage (TV2)
-    bundle = _run_extractor(document, cfg)
-    EvidenceBundleV1Contract.model_validate(bundle)
+    # 2. Extractor stage (TV2) — reuse precomputed M3b bundle when provided for exact M3b/M4 parity
+    if evidence_bundle is not None:
+        bundle = copy.deepcopy(evidence_bundle)
+        _validate_reused_bundle(document, bundle)
+    else:
+        bundle = _run_extractor(document, cfg)
+        EvidenceBundleV1Contract.model_validate(bundle)
     if bundle.get("status") == "NO_EVIDENCE":
         warnings.append("EXTRACTOR_NO_EVIDENCE")
 
@@ -340,9 +442,18 @@ def run_pipeline(
     retries_used = 0
     feedback: Optional[list[dict[str, Any]]] = None
     verified_dict: dict[str, Any] = {}
+    draft_input = copy.deepcopy(initial_draft)
+    replay_hashes = {}
+    if evidence_bundle is not None:
+        replay_hashes["evidence_bundle_hash"] = digest(bundle)
+    if draft_input is not None:
+        replay_hashes["initial_draft_hash"] = digest(draft_input)
 
     for attempt in range(cfg.max_retries + 1):
-        draft_dict = gen_fn(bundle, feedback)
+        if attempt == 0 and draft_input is not None:
+            draft_dict = draft_input
+        else:
+            draft_dict = gen_fn(copy.deepcopy(bundle), feedback)
         verified_dict = _run_verifier(draft_dict, fact_dicts, cfg)
         if verified_dict.get("overall_status") == "VERIFIED":
             break
@@ -359,15 +470,19 @@ def run_pipeline(
     doc_checksum = hashlib.sha256(
         json.dumps(document, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
+    code_commit = _git_commit_short()
     run_id, config_hash = compute_run_id(
         document_checksum=doc_checksum,
         data_version=str(document.get("data_version", "unversioned")),
-        code_commit=_git_commit_short(),
+        code_commit=code_commit,
         model_version=model_version,
         config={
             "extractor_method": cfg.extractor_method,
             "extractor_checkpoint": cfg.extractor_checkpoint,
             "extractor_device": cfg.extractor_device,
+            "extractor_tokenizer": cfg.extractor_tokenizer,
+            "section_bonus": cfg.section_bonus,
+            "fact_policy": cfg.fact_policy,
             "top_k": cfg.top_k,
             "token_budget": cfg.token_budget,
             "max_retries": cfg.max_retries,
@@ -376,11 +491,12 @@ def run_pipeline(
             "reference_period": cfg.reference_period,
             "generator_backend": "bartpho" if bartpho is not None else cfg.generator_backend,
             "generator_config": bartpho.audit_config() if bartpho is not None else None,
+            **replay_hashes,
         },
     )
     audit = RunAuditMetadataV1(
         run_id=run_id,
-        code_commit=_git_commit_short(),
+        code_commit=code_commit,
         data_version=str(document.get("data_version", "unversioned")),
         model_version=model_version,
         config_hash=config_hash,

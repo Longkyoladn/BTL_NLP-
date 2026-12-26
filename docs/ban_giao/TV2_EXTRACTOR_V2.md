@@ -49,3 +49,11 @@ Module TV2 trên `main` đã rất vững (86 tests, coverage ~95%, đã xác mi
 ## 5. Điểm lưu ý kỹ thuật
 - **Giữ tương thích ngược checkpoint:** Config mới của `M3b` lưu rõ `use_structural_features: true` trong checkpoint payload để loader không đọc nhầm checkpoint cũ.
 - Khi xuất `EvidenceBundleV1` cho TV3, luôn bật `include_page_table_facts=True` để không làm rơi `cell_id` của bảng tài chính (đã thống nhất trong `schemas/contracts.py`).
+
+## 6. Bàn giao tích hợp N08-CLOSE
+
+N06, N07, N08 và N08-FIX đã hoàn thành về mặt kỹ thuật. E4 là cấu hình chính thức. S1/S3a là ứng viên downstream. N09 chờ checkpoint BARTpho M3 fine-tuned của TV3. Hồ sơ nghiệm thu ghi chênh lệch S4 giữa lịch sử và replay cùng giới hạn của bằng chứng hiện có. [Kết quả xác minh S4](../tv2/N08_OPTIMIZATION.md#14-xác-minh-n08-fix--replay-s4-và-tái-sử-dụng-bundle)
+
+- **TV3:** Review renderer với evidence nhiều dòng, ngân sách 1.024 token và đường retry. Bundle lịch sử có thể tiếp tục dùng cho renderer. Khi cần đưa vào M4, dùng hướng dẫn E4 để tái xuất từ tài liệu nguồn và cache E3, tạo bundle mới có fingerprint. Thông báo khi checkpoint M3 fine-tuned cùng checksum và cấu hình inference sẵn sàng.
+- **TV4:** Review Probe 1 báo lỗi khi lệch `document_id` hoặc thiếu nhãn câu hợp lệ, và đối chiếu S4 trên 32 Validation. Replay trước/sau bản vá khớp hoàn toàn trên cùng cache C2. Mức chênh 0,2460 điểm phần trăm so với lịch sử chưa đủ để quy nguyên nhân cho sai số số học.
+- **TV5:** Review cổng provenance và facts khi M4 tái sử dụng bundle, `run_id` cho bundle/draft đầu vào và tương thích đối số vị trí của `PipelineConfig`. Kiểm tra CI và mergeability trước khi quyết định merge.

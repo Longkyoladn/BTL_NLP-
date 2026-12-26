@@ -81,6 +81,7 @@ def resume_checkpoint(
         ("selection_tokenizer", None),
         ("pos_weight_mode", "balanced"),
         ("selection_section_bonus", 0.0),
+        ("focal_gamma", 0.0),
     ):
         old_options.setdefault(key, default)
     options = {key: value for key, value in config.items() if key != "epochs"}

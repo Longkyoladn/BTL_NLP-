@@ -51,6 +51,7 @@ class TrainConfig:
     selection_tokenizer: str | None = None
     pos_weight_mode: str = "balanced"
     selection_section_bonus: float = 0.0
+    focal_gamma: float = 0.0
 
     def __post_init__(self) -> None:
         if type(self.use_structural_features) is not bool:
@@ -64,6 +65,13 @@ class TrainConfig:
             or self.selection_section_bonus < 0
         ):
             raise ValueError("selection_section_bonus must be a non-negative finite number")
+        if (
+            isinstance(self.focal_gamma, bool)
+            or not isinstance(self.focal_gamma, (int, float))
+            or not math.isfinite(self.focal_gamma)
+            or self.focal_gamma < 0
+        ):
+            raise ValueError("focal_gamma must be a non-negative finite number")
         for name in (
             "batch_size",
             "epochs",
@@ -124,10 +132,30 @@ def train_label_counts(windows: Iterable[SentenceWindow], owners: Owners) -> tup
 
 
 def masked_bce(
-    logits: Tensor, labels: Tensor, mask: Tensor, criterion: nn.BCEWithLogitsLoss
+    logits: Tensor,
+    labels: Tensor,
+    mask: Tensor,
+    criterion: nn.BCEWithLogitsLoss,
+    *,
+    focal_gamma: float = 0.0,
 ) -> Tensor:
-    """Summed loss, with the caller responsible for normalization by sentence count."""
-    return criterion(logits[mask].float(), labels[mask].float())
+    """Summed BCE or Focal-BCE loss, normalized downstream by valid owning sentence count."""
+    x = logits[mask].float()
+    y = labels[mask].float()
+    if focal_gamma == 0.0:
+        return criterion(x, y)
+    if x.numel() == 0:
+        return x.sum()
+    bce = nn.functional.binary_cross_entropy_with_logits(
+        x, y, pos_weight=criterion.pos_weight, reduction="none"
+    )
+    signed_logits = x * (1.0 - 2.0 * y)
+    if focal_gamma < 1.0:
+        # A fractional power has a singular derivative when sigmoid underflows to zero.
+        modulating = torch.exp(focal_gamma * nn.functional.logsigmoid(signed_logits))
+    else:
+        modulating = torch.sigmoid(signed_logits).pow(focal_gamma)
+    return (modulating * bce).sum()
 
 
 @dataclass
@@ -192,7 +220,13 @@ def run_epoch(
                 continue
             with torch.autocast(device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
                 logits, _ = model(*batch.model_inputs(device))
-            loss = masked_bce(logits, batch.labels.to(device), mask.to(device), criterion)
+            loss = masked_bce(
+                logits,
+                batch.labels.to(device),
+                mask.to(device),
+                criterion,
+                focal_gamma=config.focal_gamma,
+            )
             value = float(loss.detach())
             if not math.isfinite(value):
                 raise FloatingPointError("Non-finite masked BCE")

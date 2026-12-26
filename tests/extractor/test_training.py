@@ -43,6 +43,22 @@ def test_masked_bce_matches_hand_calculation():
     torch.testing.assert_close(logits.grad, torch.tensor([[-1.0, 0.75, 0.0]]))
 
 
+@pytest.mark.parametrize("gamma", [0.001, 0.5, 0.999])
+def test_fractional_focal_bce_has_finite_gradients_for_saturated_logits(gamma):
+    logits = torch.tensor([[200.0, -200.0, math.log(3), 0.0, 500.0]], requires_grad=True)
+    labels = torch.tensor([[1.0, 0.0, 0.0, 1.0, 0.0]])
+    mask = torch.tensor([[True, True, True, True, False]])
+    criterion = nn.BCEWithLogitsLoss(pos_weight=torch.tensor(2.0), reduction="sum")
+
+    loss = masked_bce(logits, labels, mask, criterion, focal_gamma=gamma)
+    expected = (0.75**gamma) * math.log(4) + (0.5**gamma) * 2 * math.log(2)
+    assert loss.item() == pytest.approx(expected)
+    loss.backward()
+    assert logits.grad is not None and torch.isfinite(logits.grad).all()
+    assert logits.grad[0, 2] > 0 > logits.grad[0, 3]
+    assert logits.grad[0, 4] == 0
+
+
 def test_owner_uses_valid_sentence_distance_and_tie_break():
     sentences = [{"sentence_id": f"s{i}"} for i in range(8)]
     ids = [[2], [3], [4], [5], [], [], [6], [7]]
@@ -441,3 +457,73 @@ def test_reviewed_manifest_guards(tmp_path, problem):
         }.get(problem, "Split overlap")
         with pytest.raises(ValueError, match=expected):
             load_training_data(path, window_size=4, overlap=2, max_tokens=16)
+
+
+def test_focal_bce_numerical_stability_masking_overlap_and_checkpoint_compat(tmp_path):
+    from src.models.extractor.checkpoint import save_checkpoint
+    from src.models.extractor.infer import ExtractorInference
+
+    # 1. Exact hand calculation & zero-gamma equivalence with masked_bce
+    logits = torch.tensor([[0.0, math.log(3), 500.0, -500.0]], requires_grad=True)
+    labels = torch.tensor([[1.0, 0.0, 1.0, 0.0]])
+    mask = torch.tensor([[True, True, False, True]])
+    criterion = nn.BCEWithLogitsLoss(pos_weight=torch.tensor(2.0), reduction="sum")
+
+    loss_g0 = masked_bce(logits, labels, mask, criterion, focal_gamma=0.0)
+    loss_g2 = masked_bce(logits, labels, mask, criterion, focal_gamma=2.0)
+    # At x=0, y=1, pw=2: (1 - 0.5)^2 * 2 * ln(2) = 0.5 * ln(2)
+    # At x=ln(3), y=0: p=0.75 -> (0.75)^2 * ln(4) = (9/16) * ln(4)
+    # At x=-500, y=0: p=0 -> 0; x=500 is masked out (False)
+    expected_g2 = 0.5 * math.log(2) + (9.0 / 16.0) * math.log(4)
+    assert loss_g0.item() == pytest.approx(2 * math.log(2) + math.log(4))
+    assert loss_g2.item() == pytest.approx(expected_g2)
+    loss_g2.backward()
+    assert logits.grad is not None and torch.isfinite(logits.grad).all()
+    assert logits.grad[0, 2].item() == 0.0  # Masked slot receives zero gradient
+    assert logits.grad[0, 3].item() == pytest.approx(0.0, abs=1e-12)  # Extreme easy negative
+
+    # 2. Overlapping windows + ExtractorInference & resume compatibility
+    data = load_training_data(None, window_size=4, overlap=2, max_tokens=16)
+    focal_dir = tmp_path / "focal_run"
+    focal_cfg = replace(SMOKE, epochs=1, focal_gamma=1.0, pos_weight_mode="sqrt")
+    [ep1] = list(run_training(data, focal_cfg, focal_dir))
+    assert math.isfinite(ep1["train_loss"]) and math.isfinite(ep1["validation_loss"])
+    infer = ExtractorInference(focal_dir / "best.ckpt", device="cpu")
+    assert (
+        len(
+            infer.logits(
+                load_validation_examples_doc := data.validation[0].sentences
+                and {
+                    "schema_version": "1",
+                    "document_id": "synthetic-12",
+                    "metadata": {"synthetic": True},
+                    "pages": [{"page": 1, "text": "doanh thu tăng"}],
+                    "sentences": data.validation[0].sentences,
+                }
+            )
+        )
+        > 0
+    )
+    assert load_validation_examples_doc["document_id"] == "synthetic-12"
+
+    # Resuming with mismatched focal_gamma is rejected; matching focal_gamma succeeds
+    with pytest.raises(ValueError, match="incompatible"):
+        list(
+            run_training(
+                data, replace(focal_cfg, epochs=2, focal_gamma=0.0), focal_dir, resume="last"
+            )
+        )
+    [ep2] = list(run_training(data, replace(focal_cfg, epochs=2), focal_dir, resume="last"))
+    assert ep2["epoch"] == 2
+
+    # Legacy checkpoint saved without focal_gamma key resumes cleanly when focal_gamma=0.0
+    legacy_dir = tmp_path / "legacy_run"
+    list(run_training(data, replace(SMOKE, epochs=1), legacy_dir))
+    legacy_state = load_checkpoint(legacy_dir / "last.ckpt")
+    del legacy_state["config"]["focal_gamma"]
+    save_checkpoint(legacy_dir / "last.ckpt", legacy_state)
+    [legacy_ep2] = list(run_training(data, replace(SMOKE, epochs=2), legacy_dir, resume="last"))
+    assert legacy_ep2["epoch"] == 2
+
+    with pytest.raises(ValueError, match="focal_gamma"):
+        TrainConfig(focal_gamma=-0.5)
