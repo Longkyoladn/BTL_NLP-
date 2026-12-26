@@ -193,3 +193,57 @@ Chi tiết 5 tệp code/test của N08:
   1. `7d8256e` — Sửa 4 lỗi audit liên tầng N06-E & bổ sung regression tests (`8` tệp).
   2. `baff579` — Bổ sung tùy chọn `Focal-BCE` có kiểm soát cùng báo cáo nghiệm thu N06 & N07 (`5` tệp).
   3. Commit N08 hiện tại — Triển khai bộ chọn bằng chứng nhận biết ngân sách BARTpho (`S1–S4`), regression tests và báo cáo `docs/tv2/N08_OPTIMIZATION.md` (`6` tệp).
+
+## 14. Xác minh N08-FIX — Replay S4 và tái sử dụng bundle
+
+**READY FOR INTEGRATION REVIEW về mặt kỹ thuật.** E4 là cấu hình chính thức. S1 và S3a là ứng viên downstream. TV3, TV4 và TV5 vẫn cần review và phê duyệt trước khi merge.
+
+### Cache logits C2
+
+- Checkpoint `artifacts/n07-optimization/c2-focal-gamma2/best.ckpt` khớp SHA-256 `86b93c86c6df4f36c5085f3878e9b58cb74d54c3950deaa792eb17d757895915`. Checkpoint epoch 6 dùng BiLSTM-Attention với structural features, embedding 128, hidden size 64 và Focal-BCE γ=2. Cấu hình trong checkpoint khớp `config.json`.
+- `ExtractorInference.logits` chạy một lượt trên 32 tài liệu Validation của N08, thuộc 7 công ty và gồm 43.553 câu. Danh sách tài liệu, kỳ báo cáo và ID câu được đối chiếu với CSV N08, nhãn Validation và cache E3. RTX 4050 chạy FP32 ở chế độ `eval` và `torch.inference_mode`, batch size 4, seed 42. Thời gian tính logits là 6,16 giây.
+- Cache `artifacts/n08-fix/c2_val32_logits_cache.json` có SHA-256 `c82f94d7a9d32d4a264241821a2ac37972adbadca86cb3e3056b2d4b041c396c`. Provenance ghi checksum từng tài liệu, checkpoint, cấu hình và các tệp tokenizer `vinai/bartpho-syllable` tại revision `36eee8b4d648dd99da56462edcda3c5c97f7f3de`. Hai lệnh dưới dùng lại cache này để chạy selector và renderer.
+
+```powershell
+.venv/Scripts/python.exe artifacts/n08-fix/replay_validation.py before --s4
+.venv/Scripts/python.exe artifacts/n08-fix/replay_validation.py after --s4
+```
+
+### Kết quả S4
+
+Replay giữ cấu hình lịch sử `top_k=15`, ngân sách 1.024 token, `section_bonus=0.10`, `canonical_fact_sheet` và `render_budget_aware=True`. Cả 32 tài liệu khớp giữa mã gốc `92cd661` và N08-FIX `50b0f6b` về ID câu, ID fact, token, TP/FP/FN và độ phủ theo tài liệu.
+
+| S4 | Precision | Recall | Micro-F1 | Phủ 4 mục TV1 / TV4 | Tràn token |
+|---|---:|---:|---:|---:|---:|
+| N08 lịch sử | 33,42% | 28,90% | 30,9963% | 81,25% / 12,50% | 0/32 |
+| Replay mã gốc và N08-FIX | 33,69% | 29,13% | 31,2423% | 81,25% / 12,50% | 0/32 |
+
+Kết quả trước và sau render trùng nhau trong cả hai lượt replay. Token cao nhất là 1.024. Cả 32 tài liệu có bằng chứng và giữ đủ câu cùng facts đã chọn.
+
+So với CSV lịch sử, 31/32 tài liệu khớp tất cả trường xác minh. Tài liệu `sha256:e3d6bff9bf9cae8e54e9c0b8ee4ce6116de153cb42a437698e568f5c8e5624a0` giảm từ 845 xuống 834 token và chuyển từ 5 TP / 10 FP / 13 FN sang 6 TP / 9 FP / 12 FN. Cả hai replay chọn `p20-s4` ở vị trí cuối. Trong cache mới, salience của câu này cao hơn `p29-s11` khoảng 0,00000444. Khi thay đúng câu cuối bằng `p29-s11` để chẩn đoán, renderer tái tạo chính xác 845 token và bộ TP/FP/FN lịch sử. Chênh lệch **+0,2460 điểm phần trăm Micro-F1** phản ánh thay đổi thực tế của evidence so với thống kê lịch sử. Lượt N08 gốc chỉ còn số liệu tổng hợp và CSV theo tài liệu, nên chưa thể xác nhận sai số số học đã đảo thứ hạng. Đối chứng dùng chung cache xác nhận chênh lệch xuất hiện cả ở mã gốc. Cấu hình S4 được giữ nguyên.
+
+### Bundle lịch sử thiếu fingerprint
+
+Bundle cũ chỉ thiếu `source_fingerprint` vẫn render giống hệt qua TV3. Pipeline M4 từ chối tái sử dụng bundle đó trước bước Verifier. Smoke test xác nhận bundle mới xuất từ tài liệu nguồn được chấp nhận và trả `VERIFIED`. Cách tái xuất E4 trên Validation là dùng các hàm TV2 hiện có với `record_path` trỏ đến bản ghi nguồn đã xác minh, `e3_cache` được đọc từ cache E3 và `counter` là `BartphoCounter` dùng tokenizer BARTpho đã khóa phiên bản.
+
+```python
+from src.models.extractor.evidence import extract_ranked
+from src.models.extractor.infer import salience_scores
+from src.models.extractor.records import load_document
+
+record = load_document(record_path)
+bundle = extract_ranked(
+    record,
+    salience_scores(e3_cache["logits"][record["document_id"]]),
+    method="bilstm",
+    top_k=15,
+    token_budget=1024,
+    counter=counter,
+    section_bonus=0.10,
+    fact_policy="canonical_fact_sheet",
+)
+```
+
+Ghi bundle vào tệp mới. `extract_ranked` tạo fingerprint từ tài liệu nguồn và chọn lại evidence theo E4. CLI `infer` hiện thiếu tham số `section_bonus`; API trên giữ đúng bonus 0,10 mà không tính lại logits E3.
+
+**Bằng chứng.** 77 regression test đạt, 44 checksum lịch sử khớp và các tệp xác minh mới có checksum riêng trong `artifacts/n08-fix/SHA256SUMS.txt`. `before.json` và `after.json` lưu kết quả theo tài liệu, `comparison.json` lưu đối chiếu và `s4_historical_delta.json` ghi ca chênh lệch. Artifacts lịch sử được giữ nguyên. Phạm vi chạy chỉ gồm Validation, không huấn luyện mô hình, không tính lại logits E3 và không chạy N09.
