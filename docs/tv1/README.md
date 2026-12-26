@@ -7,7 +7,7 @@ Branch `feat/tv1-corpus-v2-scale` dựa trên `origin/main` tại `97ecaf6dc60d2
 Từ worktree V2, với Python 3.12 và dependencies theo CI:
 
 ```powershell
-python -m scripts.annotation.build_corpus_24 --manifest configs/data/corpus_v2_manifest.json --output-root ../../../data/corpus-v2 --skip-download
+python -m scripts.annotation.build_corpus_v2 --manifest configs/data/corpus_v2_manifest.json --output-root ../../../data/corpus-v2 --skip-download
 ```
 
 Lệnh dùng raw index đã kiểm checksum và xuất `corpus_v2_build_report.json` tại dataset root. Build có thể trả exit 1 khi có ứng viên bị loại. `processed/<split>` và `annotation_packets/<split>/<sample>` ở cùng root. Mỗi packet có `fact_sheet.json`, `reading_guide.md` và annotation slots. Chạy trên root trống với quyền tải phù hợp bằng cách bỏ `--skip-download`.

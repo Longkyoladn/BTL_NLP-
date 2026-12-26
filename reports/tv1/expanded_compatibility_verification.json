@@ -1,0 +1,77 @@
+{
+  "dataset_version": "tv1-v2-fe90287adcf47561-expanded",
+  "base_dataset_version": "tv1-v2-fe90287adcf47561",
+  "verified_at": "2026-12-22T14:56:32.747361Z",
+  "preserved_baseline_release": {
+    "path": "data/tv1-annotation-work/export/tv1-v2-fe90287adcf47561-official-train-validation.zip",
+    "sha256": "59d83b5e75dfccf8da1fbd3f0577fe35a9a5c556c95537260001b39d85d47b05",
+    "counts": {
+      "train": 200,
+      "validation": 31,
+      "test": 0
+    }
+  },
+  "tv2_loader_compatibility": "PASS",
+  "tv2_fingerprint": "dd9645662b96f9c0eb99c0e70df79d1a61840059ac140628e45ba0b889691efd",
+  "tv2_documents": 237,
+  "tv2_sentence_labels": 299941,
+  "tv2_positive_labels": 3254,
+  "company_level_split_isolation": {
+    "status": "PASS",
+    "train_companies": 54,
+    "validation_companies": 7,
+    "test_companies": 10,
+    "overlaps": 0
+  },
+  "tokenizer": "vinai/bartpho-syllable (verified local snapshot, max_length=1024)",
+  "tv3_official_contract_validation": "PASS",
+  "tv3_compact_renderer_candidate_status": "candidate_patch_verified_pending_TV3_group_approval",
+  "splits": {
+    "train": {
+      "records": 205,
+      "unique_sample_ids": 205,
+      "evidence_bundle_contract_valid": 205,
+      "max_target_tokens": 598,
+      "target_within_budget": true,
+      "candidate_compact_max_input_tokens": 1024,
+      "candidate_compact_within_1024": true,
+      "candidate_compact_claims_supported": 5285,
+      "candidate_compact_claims_total": 5285,
+      "candidate_compact_all_claims_records": 205,
+      "candidate_compact_mandatory_core_records": 205
+    },
+    "validation": {
+      "records": 32,
+      "unique_sample_ids": 32,
+      "evidence_bundle_contract_valid": 32,
+      "max_target_tokens": 590,
+      "target_within_budget": true,
+      "candidate_compact_max_input_tokens": 1024,
+      "candidate_compact_within_1024": true,
+      "candidate_compact_claims_supported": 833,
+      "candidate_compact_claims_total": 833,
+      "candidate_compact_all_claims_records": 32,
+      "candidate_compact_mandatory_core_records": 32
+    }
+  },
+  "excluded_train_breakdown": {
+    "qc_passed_but_processing_status_partial": 8,
+    "partial_sample_keys": [
+      "BMP_2024_annual_consolidated",
+      "DXS_2025_annual_consolidated",
+      "HDG_2021_annual_consolidated",
+      "HPG_2022_annual_consolidated",
+      "NKG_2022_annual_consolidated",
+      "NKG_2023_annual_consolidated",
+      "POW_2023_annual_consolidated",
+      "VSH_2023_annual_consolidated"
+    ],
+    "qc_needs_review_total": 64,
+    "qc_needs_review_categories": {
+      "unresolved_source_annotation_conflict": 10,
+      "unselected_oracle_table_page_or_short_target": 6,
+      "unresolved_ocr_unit_or_fact_sheet_mismatch": 15,
+      "missing_mandatory_core_metric_or_ocr_shift": 33
+    }
+  }
+}

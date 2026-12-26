@@ -9,6 +9,7 @@
 - [Hồ sơ bàn giao công việc theo từng thành viên](docs/ban_giao/README.md)
 - [Quy chuẩn đóng góp & PR](CONTRIBUTING.md)
 - [Hướng dẫn gán nhãn (TV4)](docs/ANNOTATION_GUIDELINE.md)
+- [Bảng phân công 30 Gold Test V2](docs/GOLD_TEST_ASSIGNMENT.md)
 - [Kịch bản dựng & kiểm định gói gán nhãn](docs/ANNOTATION_PLAYBOOK.md)
 - [Hướng dẫn chấm mù đánh giá người (TV4)](docs/BLIND_HUMAN_EVAL_GUIDE.md)
 - [Tài liệu TV1 — Dữ liệu & Tiền xử lý](docs/tv1/README.md)

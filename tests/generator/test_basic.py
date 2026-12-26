@@ -78,9 +78,9 @@ def test_budget_preserves_complete_sentences_and_decimal_table_facts(bundle):
     assert rendered.input_tokens == len(tokenizer.encode(rendered.source_text))
     assert rendered.input_tokens <= config.max_input_tokens
     assert rendered.sentence_ids == [s["sentence_id"] for s in bundle["sentences"]]
-    assert '"value":"1000"' in rendered.source_text
-    assert '"evidence_ids":["p1-t1-r1-c1"]' in rendered.source_text
-    assert '"page":1' in rendered.source_text
+    assert "1000" in rendered.source_text
+    assert "tr.1" in rendered.source_text
+    assert rendered.fact_ids
 
     # One very long sentence is omitted atomically; later shorter sentences still fit.
     bundle["sentences"][1]["text"] = "Bằng chứng dài " * 2000
@@ -111,8 +111,7 @@ def test_tv1_normalized_values_are_not_scaled_again():
         include_page_table_facts=True,
     )
     rendered = render_evidence(bundle, CountingTokenizer(), GeneratorConfig())
-    assert '"value":"1234560000.00"' in rendered.source_text
-    assert '"unit":"VND"' in rendered.source_text
+    assert "1234560000.00 VND" in rendered.source_text
 
 
 def test_unknown_fact_is_omitted_but_float_and_wrong_document_are_rejected(bundle):

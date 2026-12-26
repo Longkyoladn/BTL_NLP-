@@ -12,7 +12,7 @@ Module TV2 trên `main` đã rất vững (86 tests, coverage ~95%, đã xác mi
 
 ## 2. Đầu vào nhận từ đồng nghiệp
 - **Từ TV1 & TV4 (Ngày 3):** Bộ dataset v2 đóng băng (`tv2_extractor_manifest.json` quy mô 200–300 train / 30 val / ≥30 test), kèm nhãn `section` của câu nếu có.
-- **Lưu ý chống chờ:** Hạng mục 1 và 2 làm ngay từ Ngày 1 trên fixture synthetic & `data/corpus-24` cục bộ, không cần chờ dataset v2 hoàn tất.
+- **Lưu ý chống chờ:** Hạng mục 1 và 2 làm ngay trên fixture synthetic & gói `data/received-v2/preparation` của TV1, không cần chờ toàn bộ nhãn Silver hoàn tất.
 
 ## 3. Hạng mục cần thực hiện
 

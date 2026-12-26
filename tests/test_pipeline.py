@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from src.pipeline.__main__ import main as pipeline_cli_main
 from src.pipeline.runner import (
     PipelineConfig,
@@ -163,3 +165,52 @@ def test_pipeline_cli_strict_verified_exits_2_on_rejected(tmp_path: Path, monkey
     assert exit_code == 2
     assert payload["overall_status"] == "REJECTED"
     assert payload["retries_used"] == 1
+
+
+def test_pipeline_bilstm_requires_checkpoint():
+    doc = build_golden_demo_document()
+    with pytest.raises(ValueError, match="extractor_checkpoint"):
+        run_pipeline(
+            doc,
+            config=PipelineConfig(extractor_method="bilstm", reference_period="2025-FY"),
+        )
+
+
+def test_pipeline_runs_with_bilstm_checkpoint(tmp_path: Path):
+    from src.models.extractor.checkpoint import CHECKPOINT_VERSION, save_checkpoint
+    from src.models.extractor.model import BiLSTMAttention
+    from src.models.extractor.tokenizer import Vocabulary
+
+    doc = build_golden_demo_document()
+    vocab = Vocabulary.from_training_records([doc], {doc["document_id"]: "train"})
+    model = BiLSTMAttention(len(vocab.tokens), embedding_dim=16, hidden_size=8)
+    ckpt_path = tmp_path / "bilstm_smoke.ckpt"
+    save_checkpoint(
+        ckpt_path,
+        {
+            "checkpoint_version": CHECKPOINT_VERSION,
+            "architecture": "bilstm_attention_v1",
+            "epoch": 1,
+            "vocabulary": list(vocab.tokens),
+            "config": {
+                "embedding_dim": 16,
+                "hidden_size": 8,
+                "window_size": 8,
+                "overlap": 2,
+                "max_tokens": 32,
+            },
+            "model": model.state_dict(),
+        },
+    )
+
+    result = run_pipeline(
+        doc,
+        config=PipelineConfig(
+            extractor_method="bilstm",
+            extractor_checkpoint=str(ckpt_path),
+            reference_period="2025-FY",
+        ),
+    )
+    assert result.overall_status == "VERIFIED"
+    assert result.evidence_bundle["method"] == "bilstm"
+    assert len(result.evidence_bundle["facts"]) == 2

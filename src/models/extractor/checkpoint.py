@@ -72,11 +72,15 @@ def resume_checkpoint(
 ) -> tuple[int, int, float | None, float | None]:
     state = load_checkpoint(path)
     old_options = {key: value for key, value in state["config"].items() if key != "epochs"}
-    # Stage 3 checkpoints used only validation BCE.
+    # Older checkpoints used validation BCE and pooled sentence embeddings only.
     for key, default in (
         ("selection_metric", "validation_bce"),
         ("selection_top_k", 5),
         ("selection_token_budget", 120),
+        ("use_structural_features", False),
+        ("selection_tokenizer", None),
+        ("pos_weight_mode", "balanced"),
+        ("selection_section_bonus", 0.0),
     ):
         old_options.setdefault(key, default)
     options = {key: value for key, value in config.items() if key != "epochs"}

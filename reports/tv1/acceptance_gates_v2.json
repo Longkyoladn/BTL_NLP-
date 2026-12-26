@@ -1,0 +1,412 @@
+{
+  "dataset_version": "tv1-v2-fe90287adcf47561",
+  "eligibility": {
+    "accepted": 350,
+    "unresolved": 1
+  },
+  "accepted_splits": {
+    "train": 277,
+    "validation": 32,
+    "test": 41
+  },
+  "abstractive_train": 277,
+  "extractive_train": 277,
+  "numerical_train": {
+    "verified_samples": 277,
+    "valid_source_and_schema": 277,
+    "verified_claims": 7096,
+    "failed_claims": 0
+  },
+  "train_qc": {
+    "passed_automatic_qc": 213,
+    "needs_review": 64,
+    "excluded": 0,
+    "human_audit_cohort": 32
+  },
+  "missing_train": [],
+  "official_ai_audit": {
+    "dataset_version": "tv1-v2-fe90287adcf47561",
+    "method": "Independent AI audit approved by TV1, lean specification sections 1 and 8",
+    "qc_sha256": "637d765812e6e1cc857c6ef34896594792a8cfc7edcb0b876d1cd510bbf1b9e2",
+    "population": 213,
+    "selected": 32,
+    "ratio": 0.15023474178403756,
+    "seed": 42,
+    "initial_decisions": 26,
+    "current_decisions": 32,
+    "counts": {
+      "pass": 32
+    },
+    "initial_failures": 23,
+    "corrections_reaudited": 10,
+    "remaining_initial_errors": 13,
+    "observed_current_ai_noise_rate": 0.0,
+    "actual_human_decisions": 0,
+    "official_acceptance_ready": false,
+    "pending_review": [],
+    "decision_path": "data/tv1-annotation-work/recovery/ai_audit_current_decisions.json"
+  },
+  "initial_ai_audit": {
+    "dataset_version": "tv1-v2-fe90287adcf47561",
+    "method": "Independent AI audit approved by TV1, lean specification sections 1 and 8",
+    "qc_sha256": "1ed52ac92310c0a97df0d22dbf58c1843d4fb61f68141aff8e9d0e3a0074519b",
+    "population": 172,
+    "selected": 26,
+    "ratio": 0.1511627906976744,
+    "seed": 42,
+    "initial_decisions": 26,
+    "current_decisions": 26,
+    "counts": {
+      "pass": 3,
+      "needs_revision": 23
+    },
+    "initial_failures": 23,
+    "corrections_reaudited": 0,
+    "remaining_initial_errors": 23,
+    "observed_current_ai_noise_rate": 0.8846153846153846,
+    "actual_human_decisions": 0,
+    "official_acceptance_ready": false,
+    "pending_review": [],
+    "decision_path": "data/tv1-annotation-work/recovery/ai_audit_current_decisions.json"
+  },
+  "validation": {
+    "mechanical_pass": 32,
+    "PASS": 32
+  },
+  "official_gold_tv1": {
+    "a": 6,
+    "b": 6
+  },
+  "gold_package_sha256": "381f18ef6a0fb45fbaf2f3bc3c283e39b7434ba489fae3df87b6c59a2f7cfd47",
+  "gold_manifest_validators_verified": 12,
+  "official_exports": {
+    "train": 200,
+    "validation": 31,
+    "test": 0,
+    "package_path": "data/tv1-annotation-work/export/tv1-v2-fe90287adcf47561-official-train-validation.zip",
+    "package_sha256": "59d83b5e75dfccf8da1fbd3f0577fe35a9a5c556c95537260001b39d85d47b05",
+    "manifest_path": "data/tv1-annotation-work/export/official_manifest.json",
+    "compatibility_report_path": "data/tv1-annotation-work/export/official/compatibility_verification.json",
+    "tv2_manifest_path": "data/tv1-annotation-work/export/official/tv2_extractor_manifest.json",
+    "tv2_fingerprint": "9ad71919e514517f8f43620e0980f791ca18ea99e7d9a2f06b4f533d4a3aff87",
+    "tv3_train_jsonl": "data/tv1-annotation-work/export/official/tv3_generator_train.jsonl",
+    "tv3_validation_jsonl": "data/tv1-annotation-work/export/official/tv3_generator_validation.jsonl",
+    "tv3_compact_renderer_candidate": "data/tv1-annotation-work/export/tv3_compact_renderer_candidate.py"
+  },
+  "tv4_frozen_manifest_present": false,
+  "supervised_training_ready": true,
+  "blockers": {
+    "train": "RESOLVED (208/277 QC PASS; 200 strictly processing_status=success exported; 32/32 official AI Audit PASS).",
+    "validation": "RESOLVED (31/32 AI Review PASS; 31 exported).",
+    "consumer": "RESOLVED for TV2 loader (PASS) and TV3 EvidenceBundleV1Contract (PASS). Candidate compact TV3 renderer patch verified at 100% claim support within 1024 BARTpho tokens (200/200 Train, 31/31 Validation), pending TV3/group approval to merge into TV3 main.",
+    "test": "EXTERNAL BLOCKER: TV2/TV3/TV4/TV5 Gold Test annotations (48 slots), TV4 double-blind adjudication, and reports/tv4/frozen_test_v2_manifest.json are not present."
+  },
+  "train_qc_issue_counts": {
+    "annotation_conflict": 54,
+    "summary_statement_support_unconfirmed": 76,
+    "causal_evidence_requires_review": 137,
+    "extractive_claim_evidence_missing": 563,
+    "extractive_oracle_fact_uncovered": 612,
+    "fact": 178,
+    "qualitative_fact_support_unconfirmed": 2,
+    "core_summary_metric_missing": 42
+  },
+  "execution_mode": "single-agent",
+  "status": "TV1_COMPLETE_WAITING_FOR_OTHER_GOLD_TEST",
+  "authority": {
+    "approved_by": "Nguyen Sy Truong Son (TV1)",
+    "execution_agent": "Codex",
+    "decision_source": "TV1_V2_CODEX_SINGLE_AGENT.txt sections 1–12",
+    "instruction_sha256": "48832c2b19d107fa5cc5f757c5f35750575e21adc2690ea6a0b80f0e9be26f92"
+  },
+  "checkpoint_paths": {
+    "qc": "data/tv1-annotation-work/audit/automatic-qc.json",
+    "validation": "data/tv1-annotation-work/recovery/validation/acceptance.json",
+    "audit": "data/tv1-annotation-work/recovery/ai_audit_report.json"
+  },
+  "adaptive_qc": {
+    "decision": "Keep existing policy. No tested relaxation that preserves the hard gates meaningfully increases acceptance.",
+    "policy_comparison": {
+      "original": {
+        "accepted": 142,
+        "newly_accepted": []
+      },
+      "optional_uncovered_facts_only": {
+        "accepted": 142,
+        "newly_accepted": []
+      },
+      "optional_uncovered_facts_and_unneeded_equity": {
+        "accepted": 142,
+        "newly_accepted": []
+      },
+      "source_verified_fact_input_instead_of_oracle_only": {
+        "accepted": 0,
+        "newly_accepted": []
+      }
+    },
+    "borderline_examples": {
+      "GVR_2024_annual_consolidated": {
+        "uncovered_non_target_numeric_facts": 8,
+        "other_qc_issues": [
+          "causal_evidence_requires_review:main_drivers:1",
+          "causal_evidence_requires_review:main_drivers:2",
+          "extractive_claim_evidence_missing:financial_position_and_cash_flow:10:p13-s11"
+        ],
+        "prioritized_direct_claim_coverage": "7/28"
+      },
+      "HDG_2021_annual_consolidated": {
+        "uncovered_non_target_numeric_facts": 2,
+        "other_qc_issues": [
+          "extractive_claim_evidence_missing:financial_position_and_cash_flow:10:p15-s6",
+          "extractive_claim_evidence_missing:financial_position_and_cash_flow:10:p15-s8",
+          "extractive_claim_evidence_missing:financial_position_and_cash_flow:7:p15-s6"
+        ],
+        "prioritized_direct_claim_coverage": "7/28"
+      },
+      "DCM_2022_annual_consolidated": {
+        "uncovered_non_target_numeric_facts": 1,
+        "other_qc_issues": [
+          "annotation_conflict",
+          "causal_evidence_requires_review:main_drivers:1",
+          "causal_evidence_requires_review:main_drivers:2"
+        ],
+        "prioritized_direct_claim_coverage": "7/24"
+      }
+    },
+    "input_capacity": {
+      "train": {
+        "measured": 277,
+        "render_errors": 0,
+        "claims": 7096,
+        "original_confirmed_claims": 634,
+        "prioritized_confirmed_claims": 1952,
+        "original_all_claims_confirmed": 0,
+        "prioritized_all_claims_confirmed": 0,
+        "prioritized_all_on_previous_pass": 0,
+        "target_over_budget": 0,
+        "median_target_claims": 26
+      },
+      "validation": {
+        "measured": 32,
+        "render_errors": 0,
+        "claims": 833,
+        "original_confirmed_claims": 67,
+        "prioritized_confirmed_claims": 226,
+        "original_all_claims_confirmed": 0,
+        "prioritized_all_claims_confirmed": 0,
+        "prioritized_all_on_previous_pass": 0,
+        "target_over_budget": 0,
+        "median_target_claims": 26.0
+      }
+    },
+    "coverage_with_literal_rows_and_arithmetic": {
+      "train": {
+        "records": 277,
+        "claims": 7096,
+        "confirmed": 2475,
+        "upper_bound": 3122,
+        "all_confirmed": 0,
+        "all_upper_bound": 0,
+        "mandatory_core_upper_bound": 244,
+        "mandatory_core_confirmed": 244
+      },
+      "validation": {
+        "records": 32,
+        "claims": 833,
+        "confirmed": 290,
+        "upper_bound": 423,
+        "all_confirmed": 0,
+        "all_upper_bound": 0,
+        "mandatory_core_upper_bound": 32,
+        "mandatory_core_confirmed": 32
+      }
+    },
+    "unchanged_renderer_core_yoy_probe": {
+      "train": {
+        "measured": 239,
+        "core_and_yoy_confirmed": 0,
+        "core_and_yoy_upper_bound": 9,
+        "existing_qc_pass_core_and_yoy_confirmed": 0
+      },
+      "validation": {
+        "measured": 32,
+        "core_and_yoy_confirmed": 0,
+        "core_and_yoy_upper_bound": 4,
+        "existing_qc_pass_core_and_yoy_confirmed": 0
+      }
+    },
+    "compact_proposal_requires_tv3_group_approval": {
+      "train": {
+        "measured": 239,
+        "claims": 6114,
+        "confirmed_claims": 3766,
+        "all_claims_confirmed": 0,
+        "core_and_yoy_confirmed": 208
+      },
+      "validation": {
+        "measured": 32,
+        "claims": 833,
+        "confirmed_claims": 513,
+        "all_claims_confirmed": 0,
+        "core_and_yoy_confirmed": 32
+      }
+    },
+    "verified_train_source_rows": 277,
+    "regression_tests_passed": 15
+  },
+  "updated_at": "2026-12-22T14:56:32.747361Z",
+  "compatibility": {
+    "dataset_version": "tv1-v2-fe90287adcf47561",
+    "verified_at": "2026-12-22T14:27:51.792338Z",
+    "tv2_loader_compatibility": "PASS",
+    "tv2_fingerprint": "9ad71919e514517f8f43620e0980f791ca18ea99e7d9a2f06b4f533d4a3aff87",
+    "tv2_documents": 231,
+    "tv2_sentence_labels": 293523,
+    "tv2_positive_labels": 3168,
+    "company_level_split_isolation": {
+      "status": "PASS",
+      "train_companies": 53,
+      "validation_companies": 7,
+      "test_companies": 10,
+      "overlaps": 0
+    },
+    "tokenizer": "vinai/bartpho-syllable (verified local snapshot, max_length=1024)",
+    "tv3_official_contract_validation": "PASS",
+    "tv3_compact_renderer_candidate_status": "candidate_patch_verified_pending_TV3_group_approval",
+    "splits": {
+      "train": {
+        "records": 200,
+        "evidence_bundle_contract_valid": 200,
+        "max_target_tokens": 598,
+        "target_within_budget": true,
+        "candidate_compact_max_input_tokens": 1024,
+        "candidate_compact_within_1024": true,
+        "candidate_compact_claims_supported": 5156,
+        "candidate_compact_claims_total": 5156,
+        "candidate_compact_all_claims_records": 200,
+        "candidate_compact_mandatory_core_records": 200
+      },
+      "validation": {
+        "records": 31,
+        "evidence_bundle_contract_valid": 31,
+        "max_target_tokens": 584,
+        "target_within_budget": true,
+        "candidate_compact_max_input_tokens": 1024,
+        "candidate_compact_within_1024": true,
+        "candidate_compact_claims_supported": 805,
+        "candidate_compact_claims_total": 805,
+        "candidate_compact_all_claims_records": 31,
+        "candidate_compact_mandatory_core_records": 31
+      }
+    }
+  },
+  "tv1_gold_freeze_approval": {
+    "approved_by": "Nguyen Sy Truong Son (TV1)",
+    "scope": "TV1 authorized scope to freeze QC-passed Gold Test data once external Gold slots and TV4 adjudication/freeze are complete",
+    "recorded_at": "2026-12-22T14:28:53.801915Z",
+    "tv1_gold_package_path": "data/tv1-annotation-work/recovery/private_gold_handoff/tv1-gold-private.zip",
+    "tv1_gold_package_sha256": "381f18ef6a0fb45fbaf2f3bc3c283e39b7434ba489fae3df87b6c59a2f7cfd47",
+    "tv1_gold_slots": {
+      "a": 6,
+      "b": 6,
+      "total": 12
+    },
+    "tv4_frozen_manifest_present": false,
+    "external_dependencies_missing": [
+      "TV2, TV3, TV4, and TV5 Gold Test annotations (48 remaining annotation slots across GT_01..GT_30)",
+      "TV4 double-blind adjudication of all 30 Gold Test reports",
+      "TV4 signed freeze manifest (reports/tv4/frozen_test_v2_manifest.json)"
+    ]
+  },
+  "expanded_official_exports": {
+    "train": 205,
+    "validation": 32,
+    "test": 0,
+    "package_path": "data/tv1-annotation-work/export_expanded/tv1-v2-fe90287adcf47561-expanded-official-train-validation.zip",
+    "package_sha256": "69b3e9b2b967999ce560d6413e5d3d583e667c751d84b829d00d39e0671ba665",
+    "manifest_path": "data/tv1-annotation-work/export_expanded/official_manifest.json",
+    "compatibility_report_path": "data/tv1-annotation-work/export_expanded/official/compatibility_verification.json",
+    "tv2_manifest_path": "data/tv1-annotation-work/export_expanded/official/tv2_extractor_manifest.json",
+    "tv2_fingerprint": "dd9645662b96f9c0eb99c0e70df79d1a61840059ac140628e45ba0b889691efd",
+    "tv3_train_jsonl": "data/tv1-annotation-work/export_expanded/official/tv3_generator_train.jsonl",
+    "tv3_validation_jsonl": "data/tv1-annotation-work/export_expanded/official/tv3_generator_validation.jsonl",
+    "tv3_compact_renderer_candidate": "data/tv1-annotation-work/export_expanded/tv3_compact_renderer_candidate.py"
+  },
+  "expanded_compatibility": {
+    "dataset_version": "tv1-v2-fe90287adcf47561-expanded",
+    "base_dataset_version": "tv1-v2-fe90287adcf47561",
+    "verified_at": "2026-12-22T14:56:32.747361Z",
+    "preserved_baseline_release": {
+      "path": "data/tv1-annotation-work/export/tv1-v2-fe90287adcf47561-official-train-validation.zip",
+      "sha256": "59d83b5e75dfccf8da1fbd3f0577fe35a9a5c556c95537260001b39d85d47b05",
+      "counts": {
+        "train": 200,
+        "validation": 31,
+        "test": 0
+      }
+    },
+    "tv2_loader_compatibility": "PASS",
+    "tv2_fingerprint": "dd9645662b96f9c0eb99c0e70df79d1a61840059ac140628e45ba0b889691efd",
+    "tv2_documents": 237,
+    "tv2_sentence_labels": 299941,
+    "tv2_positive_labels": 3254,
+    "company_level_split_isolation": {
+      "status": "PASS",
+      "train_companies": 54,
+      "validation_companies": 7,
+      "test_companies": 10,
+      "overlaps": 0
+    },
+    "tokenizer": "vinai/bartpho-syllable (verified local snapshot, max_length=1024)",
+    "tv3_official_contract_validation": "PASS",
+    "tv3_compact_renderer_candidate_status": "candidate_patch_verified_pending_TV3_group_approval",
+    "splits": {
+      "train": {
+        "records": 205,
+        "unique_sample_ids": 205,
+        "evidence_bundle_contract_valid": 205,
+        "max_target_tokens": 598,
+        "target_within_budget": true,
+        "candidate_compact_max_input_tokens": 1024,
+        "candidate_compact_within_1024": true,
+        "candidate_compact_claims_supported": 5285,
+        "candidate_compact_claims_total": 5285,
+        "candidate_compact_all_claims_records": 205,
+        "candidate_compact_mandatory_core_records": 205
+      },
+      "validation": {
+        "records": 32,
+        "unique_sample_ids": 32,
+        "evidence_bundle_contract_valid": 32,
+        "max_target_tokens": 590,
+        "target_within_budget": true,
+        "candidate_compact_max_input_tokens": 1024,
+        "candidate_compact_within_1024": true,
+        "candidate_compact_claims_supported": 833,
+        "candidate_compact_claims_total": 833,
+        "candidate_compact_all_claims_records": 32,
+        "candidate_compact_mandatory_core_records": 32
+      }
+    },
+    "excluded_train_breakdown": {
+      "qc_passed_but_processing_status_partial": 8,
+      "partial_sample_keys": [
+        "BMP_2024_annual_consolidated",
+        "DXS_2025_annual_consolidated",
+        "HDG_2021_annual_consolidated",
+        "HPG_2022_annual_consolidated",
+        "NKG_2022_annual_consolidated",
+        "NKG_2023_annual_consolidated",
+        "POW_2023_annual_consolidated",
+        "VSH_2023_annual_consolidated"
+      ],
+      "qc_needs_review_total": 64,
+      "qc_needs_review_categories": {
+        "unresolved_source_annotation_conflict": 10,
+        "unselected_oracle_table_page_or_short_target": 6,
+        "unresolved_ocr_unit_or_fact_sheet_mismatch": 15,
+        "missing_mandatory_core_metric_or_ocr_shift": 33
+      }
+    }
+  }
+}

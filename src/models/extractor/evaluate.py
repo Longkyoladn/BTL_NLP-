@@ -7,11 +7,11 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .bartpho import BartphoCounter
 from .baselines import score_baseline
-from .evidence import build_evidence_bundle
+from .evidence import extract_ranked
 from .infer import ExtractorInference, salience_scores
 from .records import JsonObject, load_document
-from .selection import select_sentences
 from .training_data import synthetic_examples
 
 METHODS = ("lead-k", "textrank", "bilstm")
@@ -46,7 +46,10 @@ def measure_document(example: EvaluationDocument, bundle: JsonObject) -> JsonObj
     negatives = labels.keys() - positives
     tp, fp, fn = len(positives & selected), len(negatives & selected), len(positives - selected)
     selected_reviewed = len(selected & labels.keys())
-    covered = sum(ids <= selected for ids in example.gold_facts.values())
+    cell_ids = {c["cell_id"] for table in example.record.get("tables", []) for c in table["cells"]}
+    fact_refs = {ref for fact in bundle.get("facts", []) for ref in fact.get("evidence_ids", [])}
+    available = selected | (cell_ids & fact_refs)
+    covered = sum(ids <= available for ids in example.gold_facts.values())
     return {
         "document_id": example.record["document_id"],
         "actual_method": bundle["method"],
@@ -82,6 +85,7 @@ def compare(
     token_budget: int,
     batch_size: int = 4,
     neighbors: int = 8,
+    counter: BartphoCounter | None = None,
 ) -> JsonObject:
     if type(neighbors) is not int or neighbors < 1:
         raise ValueError("neighbors must be a positive integer")
@@ -104,13 +108,20 @@ def compare(
                 scores = salience_scores(extractor.logits(document, batch_size))
             else:
                 actual, scores = score_baseline(method, document["sentences"], neighbors)
-            chosen, used = select_sentences(
-                document["sentences"],
+            bonus = (
+                float(extractor.config.get("selection_section_bonus", 0.0))
+                if method == "bilstm"
+                else 0.0
+            )
+            bundle = extract_ranked(
+                document,
                 scores,
+                method=actual,
                 top_k=top_k,
                 token_budget=token_budget,
+                counter=counter,
+                section_bonus=bonus,
             )
-            bundle = build_evidence_bundle(document, chosen, method=actual, tokens_used=used)
             elapsed = time.perf_counter() - start
             rows[method].append({**measure_document(example, bundle), "inference_seconds": elapsed})
 
@@ -160,7 +171,7 @@ def compare(
         "config": {
             "top_k": top_k,
             "token_budget": token_budget,
-            "token_counter": "whitespace",
+            "token_counter": counter.name if counter else "whitespace",
             "textrank_neighbors": neighbors,
             "bilstm_batch_size": batch_size,
             "salience_thresholds": dict.fromkeys(METHODS),

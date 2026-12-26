@@ -10,6 +10,7 @@ from torch import Tensor
 from torch.utils.data import Dataset
 
 from .records import JsonObject, load_document, validate_document
+from .structural import FEATURE_COUNT, sentence_features
 from .tokenizer import PAD_ID, Vocabulary
 
 
@@ -32,6 +33,7 @@ class SentenceWindow:
     sentences: list[JsonObject]
     token_ids: list[list[int]]
     labels: list[int | None]
+    document_sentence_count: int | None = None
 
 
 @dataclass
@@ -42,6 +44,13 @@ class SentenceBatch:
     labels: Tensor
     label_mask: Tensor
     windows: list[SentenceWindow]
+    structural_features: Tensor | None = None
+
+    def model_inputs(self, device: torch.device) -> tuple[Tensor, ...]:
+        inputs: tuple[Tensor, ...] = (self.token_ids, self.token_mask, self.sentence_mask)
+        if self.structural_features is not None:
+            inputs += (self.structural_features,)
+        return tuple(tensor.to(device) for tensor in inputs)
 
 
 class ExtractorDataset(Dataset[SentenceWindow]):
@@ -99,6 +108,7 @@ class ExtractorDataset(Dataset[SentenceWindow]):
                         sentences[start:end],
                         tokens[start:end],
                         values[start:end],
+                        len(sentences),
                     )
                 )
                 if end >= len(sentences):
@@ -139,7 +149,9 @@ class ExtractorDataset(Dataset[SentenceWindow]):
         return self._windows[index]
 
 
-def collate_windows(windows: Sequence[SentenceWindow]) -> SentenceBatch:
+def collate_windows(
+    windows: Sequence[SentenceWindow], *, use_structural_features: bool = False
+) -> SentenceBatch:
     if not windows:
         raise ValueError("Cannot collate an empty batch")
     if any(
@@ -155,8 +167,19 @@ def collate_windows(windows: Sequence[SentenceWindow]) -> SentenceBatch:
     token_mask = torch.zeros_like(token_ids, dtype=torch.bool)
     labels = torch.zeros((len(windows), sentence_count), dtype=torch.float32)
     label_mask = torch.zeros_like(labels, dtype=torch.bool)
+    features = (
+        labels.new_zeros((len(windows), sentence_count, FEATURE_COUNT))
+        if use_structural_features
+        else None
+    )
 
     for row, window in enumerate(windows):
+        if features is not None and window.sentences:
+            if window.document_sentence_count is None or window.document_sentence_count < 1:
+                raise ValueError("M3b needs the full document sentence count")
+            features[row, : len(window.sentences)] = torch.tensor(
+                [sentence_features(s, window.document_sentence_count) for s in window.sentences]
+            )
         for col, (ids, label) in enumerate(zip(window.token_ids, window.labels, strict=True)):
             if ids:
                 token_ids[row, col, : len(ids)] = torch.tensor(ids, dtype=torch.long)
@@ -165,8 +188,11 @@ def collate_windows(windows: Sequence[SentenceWindow]) -> SentenceBatch:
                     labels[row, col] = float(label)
                     label_mask[row, col] = True
 
+    sentence_mask = token_mask.any(dim=-1)
+    if features is not None:
+        features.masked_fill_(~sentence_mask.unsqueeze(-1), 0)
     return SentenceBatch(
-        token_ids, token_mask, token_mask.any(dim=-1), labels, label_mask, list(windows)
+        token_ids, token_mask, sentence_mask, labels, label_mask, list(windows), features
     )
 
 

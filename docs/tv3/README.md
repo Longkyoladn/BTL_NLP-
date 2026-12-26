@@ -78,8 +78,8 @@ cần mạng để lấy tokenizer/model; kiểm thử thông thường không t
 Hoàn thành quy trình trong [ANNOTATION_PLAYBOOK.md](../ANNOTATION_PLAYBOOK.md), rồi chạy:
 
 ```powershell
-python -m src.models.generator prepare --input data/corpus-24/exports/tv3_generator_train.jsonl --evidence gold --output artifacts/tv3/train_prepared.jsonl
-python -m src.models.generator prepare --input data/corpus-24/exports/tv3_generator_validation.jsonl --evidence baseline --output artifacts/tv3/validation_prepared.jsonl
+python -m src.models.generator prepare --input data/corpus-v2/exports/tv3_generator_train.jsonl --evidence gold --output artifacts/tv3/train_prepared.jsonl
+python -m src.models.generator prepare --input data/corpus-v2/exports/tv3_generator_validation.jsonl --evidence baseline --output artifacts/tv3/validation_prepared.jsonl
 ```
 
 Lệnh prepare chỉ tải tokenizer. Mỗi dòng đầu ra gồm `source_text`, `target_text`,
@@ -122,9 +122,7 @@ field `revision` trong config.
 python -m src.pipeline --demo --generator bartpho --generator-config configs/generator/baseline.json --strict-verified --output-dir artifacts/tv3/pipeline
 ```
 
-Pipeline hiện chọn Lead-k/TextRank như trước. Có thể dùng `BartphoGenerator(config)`
-như callable `(bundle, feedback) -> draft` để nhận trực tiếp output BiLSTM.
-Việc nối checkpoint BiLSTM vào CLI pipeline là phần tích hợp tiếp theo của TV5.
+Pipeline hiện hỗ trợ cả `lead-k`, `textrank` và `--extractor bilstm --extractor-checkpoint <best.ckpt>`. Có thể dùng `BartphoGenerator(config)` như callable `(bundle, feedback) -> draft` để nhận trực tiếp output BiLSTM.
 
 Lệnh infer xuất draft **chưa kiểm chứng**; dùng pipeline để có kết quả VERIFIED/REJECTED.
 Nếu sinh lỗi, CLI trả exit code 1 và lưu `summary_draft.json.error.json`; pipeline lưu

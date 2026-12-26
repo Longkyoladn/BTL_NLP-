@@ -1,0 +1,34 @@
+{
+  "schema_version": "1",
+  "dataset_version": "synthetic-tv2-export",
+  "status": "synthetic_smoke",
+  "splits": [
+    "train",
+    "validation"
+  ],
+  "documents": [
+    {
+      "document_id": "sha256:2a8acf23296bc27bab8ffa87ad3f601a7c64e9b935331bbf1a6629939c2ac146",
+      "split": "train",
+      "record_path": "document_record_v1.json",
+      "sha256": "6875a57b801ae3e66bf84cd3a56528f8510e4b86fba2269e602bfc8f7e506dc6"
+    },
+    {
+      "document_id": "synthetic-cashflow",
+      "split": "validation",
+      "record_path": "synthetic-cashflow.json",
+      "sha256": "3aa717273e208eb6c47e855fc3447266157d16facad182f07ce15907bea60e1b"
+    },
+    {
+      "document_id": "synthetic-empty",
+      "split": "validation",
+      "record_path": "synthetic-empty.json",
+      "sha256": "6b12cdbeed12d10df179f9ba97d4c1c32992da02cfd9c119c5cf05794d2db7c5"
+    }
+  ],
+  "file_sha256": {
+    "document_record_v1.json": "6875a57b801ae3e66bf84cd3a56528f8510e4b86fba2269e602bfc8f7e506dc6",
+    "synthetic-cashflow.json": "3aa717273e208eb6c47e855fc3447266157d16facad182f07ce15907bea60e1b",
+    "synthetic-empty.json": "6b12cdbeed12d10df179f9ba97d4c1c32992da02cfd9c119c5cf05794d2db7c5"
+  }
+}

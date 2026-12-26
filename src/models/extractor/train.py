@@ -5,6 +5,7 @@ import math
 import random
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -12,6 +13,7 @@ import torch
 from torch import Tensor, nn
 from torch.utils.data import DataLoader
 
+from .bartpho import BartphoCounter
 from .checkpoint import (
     CHECKPOINT_VERSION,
     resume_checkpoint,
@@ -22,7 +24,7 @@ from .dataset import SentenceBatch, SentenceWindow, collate_windows, owning_wind
 from .infer import salience_scores, score_windows
 from .model import BiLSTMAttention
 from .records import JsonObject
-from .selection import select_sentences
+from .selection import count_whitespace_tokens, select_sentences
 from .training_data import TrainingData, load_training_data
 
 
@@ -45,8 +47,23 @@ class TrainConfig:
     selection_metric: str = "validation_bce"
     selection_top_k: int = 5
     selection_token_budget: int = 120
+    use_structural_features: bool = False
+    selection_tokenizer: str | None = None
+    pos_weight_mode: str = "balanced"
+    selection_section_bonus: float = 0.0
 
     def __post_init__(self) -> None:
+        if type(self.use_structural_features) is not bool:
+            raise ValueError("use_structural_features must be a boolean")
+        if self.pos_weight_mode not in ("balanced", "sqrt"):
+            raise ValueError("pos_weight_mode must be balanced or sqrt")
+        if (
+            isinstance(self.selection_section_bonus, bool)
+            or not isinstance(self.selection_section_bonus, (int, float))
+            or not math.isfinite(self.selection_section_bonus)
+            or self.selection_section_bonus < 0
+        ):
+            raise ValueError("selection_section_bonus must be a non-negative finite number")
         for name in (
             "batch_size",
             "epochs",
@@ -174,11 +191,7 @@ def run_epoch(
                 skipped += 1
                 continue
             with torch.autocast(device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
-                logits, _ = model(
-                    batch.token_ids.to(device),
-                    batch.token_mask.to(device),
-                    batch.sentence_mask.to(device),
-                )
+                logits, _ = model(*batch.model_inputs(device))
             loss = masked_bce(logits, batch.labels.to(device), mask.to(device), criterion)
             value = float(loss.detach())
             if not math.isfinite(value):
@@ -210,6 +223,7 @@ def validation_recall(
     owners: Owners,
     device: torch.device,
     config: TrainConfig,
+    counter: BartphoCounter | None = None,
 ) -> float | None:
     sentences: dict[str, list[JsonObject]] = {}
     positives: dict[str, set[str]] = {}
@@ -233,6 +247,8 @@ def validation_recall(
             salience_scores(logits[doc]),
             top_k=config.selection_top_k,
             token_budget=config.selection_token_budget,
+            count_tokens=counter or count_whitespace_tokens,
+            section_bonus=config.selection_section_bonus,
         )
         hits += len(expected & {sentence["sentence_id"] for sentence in selected})
     return hits / count
@@ -254,12 +270,17 @@ def run_training(
     positives, negatives = train_label_counts(data.train, train_owners)
     if not positives + negatives:
         raise ValueError("Training has no valid labeled sentences")
-    pos_weight = negatives / positives if positives and negatives else 1.0
+    raw_ratio = negatives / positives if positives and negatives else 1.0
+    pos_weight = math.sqrt(raw_ratio) if config.pos_weight_mode == "sqrt" else raw_ratio
     criterion = nn.BCEWithLogitsLoss(
         pos_weight=torch.tensor(pos_weight, device=device), reduction="sum"
     )
     model = BiLSTMAttention(
-        len(data.vocabulary), config.embedding_dim, config.hidden_size, config.dropout
+        len(data.vocabulary),
+        config.embedding_dim,
+        config.hidden_size,
+        config.dropout,
+        use_structural_features=config.use_structural_features,
     ).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=config.learning_rate)
     scaler = torch.amp.GradScaler("cuda", enabled=config.precision == "fp16")
@@ -283,18 +304,22 @@ def run_training(
     elif last.exists() or best.exists():
         raise ValueError("Output already has checkpoints; use --resume or another directory")
 
+    counter = (
+        BartphoCounter.load(config.selection_tokenizer) if config.selection_tokenizer else None
+    )
+    collate = partial(collate_windows, use_structural_features=config.use_structural_features)
     for epoch in range(completed + 1, config.epochs + 1):
         train_loader = DataLoader(
             data.train,
             batch_size=config.batch_size,
             shuffle=True,
-            collate_fn=collate_windows,
+            collate_fn=collate,
             generator=torch.Generator().manual_seed(config.seed + epoch),
         )
         validation_loader = DataLoader(
             data.validation,
             batch_size=config.batch_size,
-            collate_fn=collate_windows,
+            collate_fn=collate,
             generator=torch.Generator().manual_seed(config.seed),
         )
         train = run_epoch(
@@ -309,7 +334,9 @@ def run_training(
             best_loss is None or validation.loss < best_loss
         )
         if config.selection_metric == "recall_at_token_budget":
-            recall = validation_recall(model, list(data.validation), val_owners, device, config)
+            recall = validation_recall(
+                model, list(data.validation), val_owners, device, config, counter
+            )
             improved = recall is not None and (
                 best_recall is None or recall > best_recall or (recall == best_recall and improved)
             )
@@ -364,10 +391,16 @@ def train_command(
     output: Path,
     epochs: int | None,
     resume: ResumeSource | None,
+    tokenizer: str | None = None,
 ) -> None:
     options = json.loads(config_path.read_text(encoding="utf-8"))
     if not isinstance(options, dict):
         raise ValueError("Training config must be a JSON object")
+    if tokenizer:
+        options["selection_tokenizer"] = tokenizer
+    if options.get("selection_tokenizer"):
+        options.setdefault("selection_token_budget", 1024)
+        options.setdefault("selection_metric", "recall_at_token_budget")
     config = TrainConfig(**options)
     if epochs is not None:
         config = replace(config, epochs=epochs)

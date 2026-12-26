@@ -1,8 +1,8 @@
 """Step 2/4: Validate filled annotation JSONs against DocumentRecordV1 + TV4 Verifier.
 
 Usage:
-    python -m scripts.annotation.validate_annotations --root data/corpus-24 --annotation <file.json>
-    python -m scripts.annotation.validate_annotations --root data/corpus-24 --dir annotations/reviewed
+    python -m scripts.annotation.validate_annotations --root data/corpus-v2 --annotation <file.json>
+    python -m scripts.annotation.validate_annotations --root data/received-v2/test-inputs --dir <annotations_dir>
 """
 
 from __future__ import annotations
@@ -28,16 +28,20 @@ def _configure_utf8_stdio() -> None:
 
 
 def _load_source_record(root: Path, annotation: dict[str, Any]) -> dict[str, Any] | None:
-    build_report = root / "corpus_24_build_report.json"
-    if build_report.is_file():
-        report = read_json(build_report)
-        for row in report.get("records", []):
-            if row.get("sample_key") == annotation.get("sample_key") or row.get(
-                "document_id"
-            ) == annotation.get("document_id"):
-                rec_path = root / row["record_path"]
-                if rec_path.is_file():
-                    return read_json(rec_path)
+    for manifest_name, rows_key in (
+        ("artifact_manifest.json", "documents"),
+        ("corpus_v2_build_report.json", "records"),
+    ):
+        manifest_path = root / manifest_name
+        if manifest_path.is_file():
+            report = read_json(manifest_path)
+            for row in report.get(rows_key, []):
+                if row.get("sample_key") == annotation.get("sample_key") or row.get(
+                    "document_id"
+                ) == annotation.get("document_id"):
+                    rec_path = root / row["record_path"]
+                    if rec_path.is_file():
+                        return read_json(rec_path)
     split = annotation.get("split")
     sample_key = annotation.get("sample_key")
     if split and sample_key:
@@ -198,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="python -m scripts.annotation.validate_annotations",
         description="Validate annotation JSON files against TV1 source records and TV4 Verifier.",
     )
-    parser.add_argument("--root", type=Path, default=Path("data/corpus-24"))
+    parser.add_argument("--root", type=Path, default=Path("data/corpus-v2"))
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--annotation", type=Path, help="Single annotation JSON file to validate.")
     group.add_argument("--dir", type=Path, help="Directory of annotation JSON files to validate.")

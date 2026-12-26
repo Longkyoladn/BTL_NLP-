@@ -2,13 +2,13 @@
 
 - **Phụ trách:** Nam (`Nam1115`)
 - **Phạm vi mã nguồn:** `src/models/generator/`, `configs/generator/`, `docs/tv3/`
-- **Nhánh làm việc:** Hoàn tất merge nhánh hiện tại `origin/tv3` vào `main`, sau đó mở nhánh mới `feat/tv3-finetune-loop`
+- **Nhánh làm việc:** `feat/tv3-finetune-loop` (tạo mới từ `origin/main` — phần BARTpho cơ bản đã merge vào `main` tại `2e8e0fd`)
 - **Mục tiêu đợt v2:** Hoàn thiện training loop fine-tune `vinai/bartpho-syllable` chịu ngắt phiên trên Google Colab Pro, sau đó chạy trọn 5 lượt fine-tune đối chứng (**M0, M1, M2, M3, M5**) và cung cấp đầu ra cho TV4 chạy 4 Diagnostic Probes.
 
 ---
 
 ## 1. Bối cảnh bàn giao
-Nhánh `origin/tv3` (commit `5fb6807`) đã hoàn thiện tốt phần nền tảng: đọc JSONL export, đóng gói input/target trong khung 1.024 token, inference pretrained/local checkpoint, nối cơ bản vào `src/pipeline` và 20 unit tests. Tuy nhiên nhánh này **chưa được merge vào `main`** và **chưa có training loop fine-tune**. Đây là hạng mục ưu tiên cao nhất để mở khóa giai đoạn chạy thực nghiệm.
+Phần nền tảng TV3 (đọc JSONL export, đóng gói input/target trong khung 1.024 token, inference pretrained/local checkpoint, nối cơ bản vào `src/pipeline` và 20 unit tests) **đã được merge vào `main`**. Hạng mục ưu tiên cao nhất còn lại là xây dựng training loop fine-tune (`src/models/generator/train.py`).
 
 ## 2. Đầu vào nhận từ đồng nghiệp
 - **Từ TV5 (Ngày 1):** Hỗ trợ review & merge `origin/tv3` vào `main`.

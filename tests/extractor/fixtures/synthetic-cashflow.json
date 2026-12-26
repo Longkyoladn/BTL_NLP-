@@ -1,0 +1,21 @@
+{
+  "schema_version": "1",
+  "document_id": "synthetic-cashflow",
+  "metadata": {
+    "synthetic": true
+  },
+  "pages": [
+    {
+      "page": 1,
+      "text": "Synthetic cash flow 100."
+    }
+  ],
+  "sentences": [
+    {
+      "source_order": 0,
+      "page": 1,
+      "sentence_id": "s1",
+      "text": "Synthetic cash flow 100."
+    }
+  ]
+}

@@ -307,3 +307,65 @@ và VRAM chỉ mô tả workload synthetic đã chạy.
   dài thực tế. Khi đó mới đo chất lượng trên validation và đánh giá test
   theo quy trình đóng băng của nhóm. Các kết quả hiện tại chỉ xác minh
   hoạt động của pipeline trên dữ liệu synthetic.
+
+## M3a và M3b trên fixture TV1
+
+- Đã chạy CLI train một epoch với nhãn synthetic, resume sang epoch 2 và
+  nạp `best.ckpt` để suy luận trên `tests/tv1/fixtures/document_record_v1.json`.
+  Cả M3a và M3b đều hoàn thành trên CPU với seed 42. M3b cũng hoàn thành
+  trên CUDA BF16 dùng cấu hình laptop có bật `use_structural_features`.
+- Nạp lại một checkpoint M3a tạo trước khi thêm cờ cấu hình. Trên cùng
+  fixture và CPU, cả 5 logits trùng chính xác với giá trị đo trước khi sửa.
+- So sánh chất lượng trích xuất trên báo cáo thật còn cần Verified Silver Train
+  và validation đã review. Lệnh tái lập smoke CPU có trong [README](README.md#so-sánh-m3a-và-m3b-trên-fixture).
+
+## Kiểm toán N02 & Thực nghiệm N05 trên gói TV1 mở rộng (`205 train / 32 validation`)
+
+Kiểm chứng ngày `24-12-2026` trên gói `tv1-v2-fe90287adcf47561-expanded`
+(`SHA-256 ZIP: 69b3e9b2b967999ce560d6413e5d3d583e667c751d84b829d00d39e0671ba665`,
+`245/245` member checksum pass, `0` công ty trùng giữa `54` train / `7` validation / `10` test).
+Chạy `load_training_data(..., window_size=128, overlap=32, max_tokens=128)` với PyTorch
+`2.9.1+cu128` tái lập chính xác `tv2_fingerprint = dd9645662b96f9c0eb99c0e70df79d1a61840059ac140628e45ba0b889691efd`
+(`299.941` nhãn reviewed, `2.818` dương train / `436` dương val, `vocab = 178.446`, `2.699 / 461` cửa sổ).
+
+### Cheapest Killing Test & Ablation có kiểm soát (`E1 → E4`) trên RTX 4050 BF16
+
+- **Overfit sanity check (2 báo cáo thật `AAA_2020 + AAA_2021`, 30 bước Adam, `bf16`):**
+  `M3a` giảm loss `1,368 → 0,054` (`16/16` TP), `M3b` giảm `1,357 → 0,040` (`16/16` TP,
+  `struct_grad_norm = 0,0583`, đỉnh VRAM `91,9 / 124,0 MiB`, `0` overflow).
+- **Đối chứng trên 32 báo cáo Validation (`top_k = 15`, `budget = 1.024` token `vinai/bartpho-syllable`, `seed = 42`, `10` epoch):**
+
+| Cấu hình | Micro P | Micro R@1024 | Micro F1 | Macro F1 | Đủ 4 mục | Trúng trang BCTC chính | TB token |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `M1: Lead-k` | 1,46% | 1,61% | 1,53% | 1,36% | 0/32 (0,0%) | 0/32 (0%) | 366,7 |
+| `M2: TextRank` | 3,79% | 3,21% | 3,48% | 3,46% | 11/32 (34,4%) | 28/32 (87,5%) | 814,0 |
+| `E1: M3a` (BiLSTM thuần, `pw=89,98`, ep10) | 29,15% | 29,82% | 29,48% | 30,32% | 17/32 (53,1%) | 32/32 (100%) | 665,9 |
+| `E2: M3b` (+18 Structural, `pw=89,98`, ep10) | 32,55% | 31,65% | 32,09% | 32,80% | 14/32 (43,8%) | 32/32 (100%) | 789,1 |
+| `E3: M3b + pos_weight_mode="sqrt"` (`pw=9,49`, ep9) | 34,08% | 34,86% | 34,47% | 34,55% | 21/32 (65,6%) | 32/32 (100%) | 721,9 |
+| **`E3 + E4: M3b + sqrt pw + section_bonus=0,10`** | **34,07%** | **35,55%** | **34,79%** | **35,01%** | **27/32 (84,4%)** | **32/32 (100%)** | **702,6** |
+
+- **Kết quả âm đã loại bỏ (báo cáo trung thực):** Phạt trùng lặp từ vựng Jaccard (`δ = 0,15`) làm tụt Micro F1 của `M3b` từ `32,09%` xuống `28,95%` (`-3,14%`) do các câu BCTC hợp lệ chia sẻ tự nhiên thuật ngữ tài chính; do đó đã loại bỏ `δ`, chỉ tích hợp `pos_weight_mode="sqrt"` và `selection_section_bonus=0,10` (bất biến trên `γ ∈ {0,05; 0,10; 0,20}`).
+- **Checkpoint cục bộ (ngoài Git tại `artifacts/`):**
+  - `M3a` (`E1`, ep10): `artifacts/n05-m3a-topk15/best.ckpt` (`SHA-256: 1a7c2f00f06f72fe03b8a32b025d81cfe2eadb344e98eb4a31e5f56a035a1297`)
+  - `M3b` (`E2`, ep10): `artifacts/n05-m3b-topk15/best.ckpt` (`SHA-256: c6100a5557dba424c0a37553a2f501e1f1359e644beccff6860165b412c8c8a7`)
+  - `M3b + sqrt pw` (`E3`, ep9 — khuyến nghị bàn giao): `artifacts/n05-m3b-sqrtpw-topk15/best.ckpt` (`SHA-256: 879f0303801381567059bbbbbceeacffb32c4ebbdc68a986407186c95be41e21`)
+
+## Xuất chính thức 3 Split (`205 train / 32 validation / 30 frozen Gold Test`) & Kiểm toán Probe 1
+
+Sau khi nhóm đóng băng manifest 30 mẫu Gold Test V2 (`reports/tv4/frozen_test_v2_manifest.json`, SHA-256 file: `20bde8bd5a05ae919032d7aa5401214dea4e05b9df44dfc0c4c5c0ac8296ac31`, `10` doanh nghiệp độc lập hoàn toàn với `54` train và `7` validation), toàn bộ `EvidenceBundleV1` của 4 phương pháp (`lead-k`, `textrank`, `M3a`, `M3b`) được xuất cố định ở `top_k = 15`, `token_budget = 1.024` token `vinai/bartpho-syllable`, `fact_policy = "canonical_fact_sheet"` và `m3b_section_bonus = 0,10` (không tinh chỉnh lại bất kỳ tham số nào trên tập Test).
+
+- **Sửa lỗi âm thầm (silent bug) trước khi bàn giao:** Khử trùng lặp `canonical_source_facts()` theo đúng loại bảng chuẩn (`income_statement` / `balance_sheet` / `cash_flow_statement`, loại bỏ dòng dự phòng & LNST chưa phân phối, bắt buộc YoY tính trên cùng một hàng bảng và sắp ưu tiên `revenue / profit / YoY / Margin` lên đầu), đồng thời xử lý hậu tố `"YYYY-FY"`. Mỗi báo cáo giữ gọn trung bình **`29,9` fact `Decimal` cốt lõi** (gồm **`5,6` chỉ số YoY `%`** và **`3,7` chỉ số Margin `%`**), đưa **`Probe 1 Gold Fact Recall@1024` trên 32 bài Validation đạt `44,07%`** và giữ `100%` doanh thu/lợi nhuận gộp + YoY lọt vào khung `1.024` token của `render_evidence()`. (Trên Validation, `TextRank` có `1/32` mẫu bị `INPUT_DOES_NOT_FIT` do chọn 1 câu dài chạm đúng trần `1.024` token; `Lead-k`, `M3a`, `M3b` đều đạt `32/32 OK`).
+- **Kiểm toán không rò rỉ nhãn (zero-leakage diagnostics) trên 30 báo cáo Gold Test đóng băng (`10` công ty chưa từng thấy):**
+
+| Cấu hình trên 30 Gold Test | `NO_EVIDENCE` | Render `OK <= 1024` | Trúng trang bảng BCTC chính | Đủ 4 mục BCTC (`KQKD+CĐKT+LCTT+TM`) | Probe 1 Section Cov (từ khóa TV4) | TB câu chọn | TB token BARTpho hoàn chỉnh |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `M1: Lead-k` | 0/30 | 30/30 (100%) | 0/30 (0,0%) | 0/30 (0,0%) | 0/30 (0,0%) | 15,0 | 1.008,4 |
+| `M2: TextRank` | 0/30 | 30/30 (100%) | 25/30 (83,3%) | 4/30 (13,3%) | 0/30 (0,0%) | 12,5 | 996,0 |
+| `M3a` (BiLSTM thuần) | 0/30 | 30/30 (100%) | 30/30 (100,0%) | 14/30 (46,7%) | 4/30 (13,3%) | 13,2 | 1.001,4 |
+| **`M3b` (+18 Structural + `sqrt pw` + `bonus=0,10`)** | **0/30** | **30/30 (100%)** | **30/30 (100,0%)** | **21/30 (70,0%)** | **2/30 (6,7%)** | **13,6** | **1.000,4** |
+
+- **Gói bàn giao cục bộ đã kiểm SHA-256 (`artifacts/tv2-handoff-v2-complete/`):**
+  - `bundles/test/lead-k.jsonl` (`30` dòng): `60746cb88fe1bcf1fb9290776903faee50ba9c0b8428e921b578676c60a93267`
+  - `bundles/test/textrank.jsonl` (`30` dòng): `2ee838447888266ee70e2daffedff6df7121d73d9bf123c078d5000bde8f892c`
+  - `bundles/test/M3a.jsonl` (`30` dòng): `6494616922d842b75e4252b392b2d89987b9d4510f0bd4ebe298f1146b79bfbb`
+  - `bundles/test/M3b.jsonl` (`30` dòng): `e1e4c88f8d670064e0648a1c7c4a09bf2490191e605709bb0e676dc6cf323d15`

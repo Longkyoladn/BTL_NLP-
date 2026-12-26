@@ -2,9 +2,9 @@
 
 Usage:
     python -m scripts.annotation.export_model_datasets \
-        --root data/corpus-24 \
+        --root data/corpus-v2 \
         --annotations-dir annotations/reviewed \
-        --output-dir data/corpus-24/exports
+        --output-dir data/corpus-v2/exports
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def export_model_datasets(
     require_reviewed: bool = True,
     verify_tv2_loader: bool = True,
     baseline_top_k: int = 12,
-    baseline_token_budget: int = 400,
+    baseline_token_budget: int = 1024,
 ) -> dict[str, Any]:
     """Build TV2 extractor manifest + TV3 generator JSONL splits from reviewed annotations."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -201,9 +201,10 @@ def main(argv: list[str] | None = None) -> int:
         prog="python -m scripts.annotation.export_model_datasets",
         description="Export reviewed annotations into TV2 BiLSTM manifest and TV3 BARTpho JSONL.",
     )
-    parser.add_argument("--root", type=Path, default=Path("data/corpus-24"))
+    parser.add_argument("--root", type=Path, default=Path("data/corpus-v2"))
     parser.add_argument("--annotations-dir", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, default=Path("data/corpus-24/exports"))
+    parser.add_argument("--output-dir", type=Path, default=Path("data/corpus-v2/exports"))
+    parser.add_argument("--baseline-token-budget", type=int, default=1024)
     parser.add_argument("--allow-draft", action="store_true")
     parser.add_argument("--skip-tv2-loader-check", action="store_true")
     args = parser.parse_args(argv)
@@ -214,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         output_dir=args.output_dir,
         require_reviewed=not args.allow_draft,
         verify_tv2_loader=not args.skip_tv2_loader_check,
+        baseline_token_budget=args.baseline_token_budget,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

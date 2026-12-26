@@ -1,12 +1,12 @@
 {
   "evaluator_id": "TV4_or_Reviewer_Name",
-  "evaluation_date": "2026-12-05",
-  "mapping_key_note": "TV4 giữ riêng bảng ánh xạ System_A/B/C -> tên mô hình thực, chỉ giải mã sau khi chấm xong.",
+  "evaluation_date": "2026-12-24",
+  "mapping_key_note": "TV4 giữ riêng bảng ánh xạ System_A/B/C -> tên mô hình thực (M1/M2, M3b, M4), chỉ giải mã sau khi chấm xong.",
   "mapping_key": {
     "TEST_REPORT_01": {
-      "System_A": "Baseline + BARTpho",
-      "System_B": "Full Pipeline (with Verifier)",
-      "System_C": "BiLSTM + BARTpho (no Verifier)"
+      "System_A": "M1_M2_Baseline_BARTpho",
+      "System_B": "M4_BiLSTM_BARTpho_Verifier_Retry",
+      "System_C": "M3b_BiLSTM_Structural_BARTpho"
     }
   },
   "scores": [

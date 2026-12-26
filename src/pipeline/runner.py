@@ -32,6 +32,8 @@ from schemas.contracts import (
 @dataclass(frozen=True)
 class PipelineConfig:
     extractor_method: str = "lead-k"
+    extractor_checkpoint: Optional[str] = None
+    extractor_device: str = "cpu"
     top_k: int = 8
     token_budget: int = 300
     max_retries: int = 1
@@ -166,51 +168,37 @@ def default_mock_generator(
 
 
 def _run_extractor(document: dict[str, Any], config: PipelineConfig) -> dict[str, Any]:
-    """Run TV2 extractor (with graceful fallback if TV2 is not yet merged)."""
-    try:
-        from src.models.extractor.baselines import score_baseline
-        from src.models.extractor.evidence import build_evidence_bundle
-        from src.models.extractor.records import validate_document
-        from src.models.extractor.selection import select_sentences
+    """Run TV2 extractor (lead-k, textrank, or BiLSTM-Attention checkpoint)."""
+    from src.models.extractor.baselines import score_baseline
+    from src.models.extractor.evidence import build_evidence_bundle
+    from src.models.extractor.records import validate_document
+    from src.models.extractor.selection import select_sentences
 
-        validated = validate_document(document)
+    validated = validate_document(document)
+    if config.extractor_method == "bilstm":
+        if not config.extractor_checkpoint:
+            raise ValueError("extractor_checkpoint is required when extractor_method='bilstm'")
+        from src.models.extractor.infer import ExtractorInference, salience_scores
+
+        infer = ExtractorInference(
+            Path(config.extractor_checkpoint), device=config.extractor_device
+        )
+        scores = salience_scores(infer.logits(validated))
+        actual_method = "bilstm"
+    else:
         actual_method, scores = score_baseline(
             config.extractor_method, validated["sentences"], neighbors=8
         )
-        selected, tokens_used = select_sentences(
-            validated["sentences"], scores, top_k=config.top_k, token_budget=config.token_budget
-        )
-        return build_evidence_bundle(
-            validated,
-            selected,
-            method=actual_method,
-            tokens_used=tokens_used,
-            include_page_table_facts=True,
-        )
-    except ImportError:
-        sentences = list(document.get("sentences", []))[: config.top_k]
-        selected = [
-            {
-                "document_id": document["document_id"],
-                "sentence_id": s["sentence_id"],
-                "page": s["page"],
-                "text": s["text"],
-                "salience_score": 1.0,
-                "source_order": s["source_order"],
-            }
-            for s in sentences
-        ]
-        tokens_used = sum(len(s["text"].split()) for s in selected)
-        return {
-            "schema_version": SCHEMA_VERSION,
-            "contract_status": "fallback_lead_k",
-            "document_id": document["document_id"],
-            "status": "OK" if selected else "NO_EVIDENCE",
-            "method": "fallback_lead_k",
-            "tokens_used": tokens_used,
-            "sentences": selected,
-            "facts": list(document.get("facts", [])),
-        }
+    selected, tokens_used = select_sentences(
+        validated["sentences"], scores, top_k=config.top_k, token_budget=config.token_budget
+    )
+    return build_evidence_bundle(
+        validated,
+        selected,
+        method=actual_method,
+        tokens_used=tokens_used,
+        include_page_table_facts=True,
+    )
 
 
 def _adapt_bundle_facts_for_verifier(
@@ -255,34 +243,25 @@ def _run_verifier(
     fact_dicts: list[dict[str, Any]],
     config: PipelineConfig,
 ) -> dict[str, Any]:
-    """Run TV4 verifier safety gate (or minimal validator if TV4 is not yet merged)."""
-    SummaryDraftV1Contract.model_validate(draft_dict)
-    try:
-        from src.verifier import FactItem, SummaryDraftV1, verify_summary
+    """Run TV4 numerical verifier safety gate."""
+    from src.verifier import FactItem, SummaryDraftV1, verify_summary
 
-        summary_obj = SummaryDraftV1(
-            business_results=draft_dict["business_results"],
-            financial_position_and_cash_flow=draft_dict["financial_position_and_cash_flow"],
-            main_drivers=draft_dict["main_drivers"],
-            risks_and_watch_items=draft_dict["risks_and_watch_items"],
-            claims=draft_dict.get("claims"),
-        )
-        facts = [FactItem(**f) for f in fact_dicts]
-        verified = verify_summary(
-            summary_obj,
-            facts,
-            reference_period=config.reference_period,
-            tolerance_ratio=Decimal(config.tolerance_ratio),
-        )
-        return verified.model_dump(mode="json")
-    except ImportError:
-        return {
-            "summary": draft_dict,
-            "overall_status": "REJECTED",
-            "claim_results": [],
-            "number_precision": config.tolerance_ratio,
-            "audit_metadata": {"note": "TV4 verifier module unavailable"},
-        }
+    SummaryDraftV1Contract.model_validate(draft_dict)
+    summary_obj = SummaryDraftV1(
+        business_results=draft_dict["business_results"],
+        financial_position_and_cash_flow=draft_dict["financial_position_and_cash_flow"],
+        main_drivers=draft_dict["main_drivers"],
+        risks_and_watch_items=draft_dict["risks_and_watch_items"],
+        claims=draft_dict.get("claims"),
+    )
+    facts = [FactItem(**f) for f in fact_dicts]
+    verified = verify_summary(
+        summary_obj,
+        facts,
+        reference_period=config.reference_period,
+        tolerance_ratio=Decimal(config.tolerance_ratio),
+    )
+    return verified.model_dump(mode="json")
 
 
 def render_markdown_summary(result: PipelineResult) -> str:
@@ -387,6 +366,8 @@ def run_pipeline(
         model_version=model_version,
         config={
             "extractor_method": cfg.extractor_method,
+            "extractor_checkpoint": cfg.extractor_checkpoint,
+            "extractor_device": cfg.extractor_device,
             "top_k": cfg.top_k,
             "token_budget": cfg.token_budget,
             "max_retries": cfg.max_retries,

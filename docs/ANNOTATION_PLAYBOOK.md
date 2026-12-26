@@ -8,20 +8,19 @@ Tài liệu này hướng dẫn chạy từng bước từ dựng gói dữ li�
 
 | Bộ dữ liệu | Manifest | Quy mô | Mục đích |
 |---|---|---|---|
-| **Corpus v2 *(mục tiêu chính)*** | `configs/data/corpus_v2_manifest.json` *(TV1 bàn giao Ngày 1–2)* | **200–300 Train** (Verified Silver) / **~30 Val** (Human-reviewed) / **30–50 Test** (100% Gold double-blind) | Huấn luyện & đánh giá chính thức ma trận **M0 → M5** và **4 Diagnostic Probes** |
-| **Corpus-24 *(mẫu thử kỹ thuật v1)*** | `configs/data/corpus_24_manifest.json` *(đã sẵn sàng trên `main`)* | 16 Train / 4 Val / 4 Test | Dùng làm smoke dataset kiểm thử luồng `build → validate → export` trước khi chạy trên Corpus v2 |
+| **Corpus v2** | `configs/data/corpus_v2_manifest.json` *(360 ứng viên, 351 đóng gói)* | **200–300 Train** (Verified Silver) / **~32 Val** (Human-reviewed) / **30–41 Test** (100% Gold double-blind, chốt 30 mục tiêu) | Huấn luyện & đánh giá chính thức ma trận **M0 → M5** và **4 Diagnostic Probes** |
 
 ---
 
-## 2. Bước 1 — Tải & dựng gói dữ liệu cục bộ
+## 2. Bước 1 — Tải hoặc nhận gói dữ liệu cục bộ
 
-Với tập mẫu thử `corpus-24` (hoặc thay `--manifest` bằng `configs/data/corpus_v2_manifest.json` khi TV1 bàn giao v2):
+Cách khuyến nghị (nhanh, đã kiểm SHA-256) là nhận trực tiếp ZIP đã đóng gói của TV1 (`tv1-v2-fe90287adcf47561-test-inputs.zip` / `preparation.zip`) theo [GOLD_TEST_ASSIGNMENT.md](GOLD_TEST_ASSIGNMENT.md) hoặc [docs/tv1/README.md](tv1/README.md). Hoặc tự dựng lại cục bộ từ manifest V2:
 
 ```bash
-python -m scripts.annotation.build_corpus_24 \
-  --manifest configs/data/corpus_24_manifest.json \
-  --output-root data/corpus-24 \
-  --write-aggregate-report reports/corpus_24_readiness.json
+python -m scripts.annotation.build_corpus_v2 \
+  --manifest configs/data/corpus_v2_manifest.json \
+  --output-root data/corpus-v2 \
+  --write-aggregate-report reports/corpus_v2_readiness.json
 ```
 
 Lệnh này tạo thư mục cục bộ trong `data/` (đã nằm trong `.gitignore`, **không commit raw text lên Git**) gồm:
