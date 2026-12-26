@@ -1,5 +1,13 @@
 # Tiến độ TV2
 
+## N08-CLOSE — Bàn giao tích hợp
+
+- N06, N07, N08 và N08-FIX đã hoàn thành về mặt kỹ thuật. Kết quả xác minh N08-FIX được nghiệm thu tại `b0d301b`. Review tích hợp của TV3, TV4 và TV5 vẫn đang chờ.
+- E4 (`S0`) là cấu hình chính thức. S1 và S3a là ứng viên downstream để TV3 đánh giá khi có checkpoint.
+- S4 đạt Micro-F1 30,9963% trong N08 lịch sử và 31,2423% khi replay. Trên cùng cache C2, mã N08 gốc và N08-FIX khớp evidence IDs, token và metric ở cả 32 tài liệu. Chênh lệch với lịch sử nằm ở một tài liệu và phù hợp với việc đổi một câu gần đồng hạng. Dữ liệu lịch sử hiện có chưa đủ để xác định nguyên nhân đảo hạng.
+- Bundle cũ thiếu `source_fingerprint` vẫn dùng được cho renderer TV3. Khi đưa vào M4, tái xuất từ bản ghi nguồn đáng tin cậy bằng `extract_ranked` và cache E3 đã có với `top_k=15`, ngân sách 1.024 token, `section_bonus=0.10` và `canonical_fact_sheet`. Ghi ra tệp mới để pipeline kiểm tra fingerprint, provenance và facts.
+- N09 đang chờ checkpoint BARTpho M3 fine-tuned của TV3. Xem [kết quả xác minh và ví dụ tái xuất](N08_OPTIMIZATION.md#14-xác-minh-n08-fix--replay-s4-và-tái-sử-dụng-bundle).
+
 ## Giai đoạn 0 và 1
 
 - Nhánh `feat/extractor-tv2` được tạo từ `main` tại `9b38288`.

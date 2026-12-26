@@ -4,8 +4,21 @@ import json
 from pathlib import Path
 from typing import Any
 
+from src.data.manifest import digest
+
 JsonObject = dict[str, Any]
 NORMALIZED_SPAN = "normalized_page_unicode_codepoints"
+
+
+def source_fingerprint(record: JsonObject) -> str:
+    """Identify the source independently of the downstream annotation labels."""
+    return digest(
+        {
+            key: value
+            for key, value in record.items()
+            if key not in {"gold_extractive_ids", "gold_summary", "annotation_status"}
+        }
+    )
 
 
 def load_document(path: Path) -> JsonObject:

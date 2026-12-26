@@ -119,7 +119,8 @@ def render_evidence(
         (
             s
             for s in ordered_sentences
-            if count([*lines, sentence_line(s)]) <= config.max_input_tokens
+            if count([*lines, "[Số liệu tài chính]", "[Ngữ cảnh nguồn]", sentence_line(s)])
+            <= config.max_input_tokens
         ),
         None,
     )
@@ -188,10 +189,14 @@ def render_evidence(
         else:
             omitted_sentences.append(sentence.sentence_id)
 
+    input_tokens = count(lines)
+    if input_tokens > config.max_input_tokens:
+        raise ValueError("Input budget cannot fit rendered evidence within max_input_tokens")
+
     return RenderedEvidence(
         document_id=validated.document_id,
         source_text="\n".join(lines),
-        input_tokens=count(lines),
+        input_tokens=input_tokens,
         sentence_ids=kept_sentences,
         fact_ids=kept_facts,
         omitted_sentence_ids=omitted_sentences,

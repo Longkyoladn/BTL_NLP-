@@ -123,6 +123,10 @@ class ExtractorInference:
         counter: BartphoCounter | None = None,
         section_bonus: float | None = None,
         fact_policy: FactPolicy = "raw",
+        render_budget_aware: bool = False,
+        cost_alpha: float = 0.0,
+        role_bonus: float = 0.0,
+        verifier_feedback: list[JsonObject] | None = None,
     ) -> JsonObject:
         bonus = (
             float(self.config.get("selection_section_bonus", 0.0))
@@ -138,4 +142,8 @@ class ExtractorInference:
             counter=counter,
             section_bonus=bonus,
             fact_policy=fact_policy,
+            render_budget_aware=render_budget_aware,
+            cost_alpha=cost_alpha,
+            role_bonus=role_bonus,
+            verifier_feedback=verifier_feedback,
         )

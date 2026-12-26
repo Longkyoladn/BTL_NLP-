@@ -383,3 +383,37 @@ def test_tiny_local_mbart_checkpoint_runs_real_generate_and_stays_offline(tmp_pa
 
 def test_all_contract_sections_are_present_in_task_prefix():
     assert all(f"[{key}]" in GeneratorConfig().task_prefix for key in REQUIRED_SUMMARY_SECTIONS)
+
+
+def test_renderer_never_overflows_1024_when_section_headers_push_first_sentence_over_budget(
+    bundle,
+):
+    class WhitespaceMockTokenizer:
+        def encode(self, text: str, *, add_special_tokens: bool = True) -> list[int]:
+            return list(range(len(text.split()) + (2 if add_special_tokens else 0)))
+
+    tok = WhitespaceMockTokenizer()
+    cfg = GeneratorConfig(max_input_tokens=1024)
+    # Compute exact header + sentence marker overhead so [header, first_line] == 1024 tokens,
+    # while adding "[Số liệu tài chính]" and "[Ngữ cảnh nguồn]" would have produced >= 1025.
+    probe_bundle = copy.deepcopy(bundle)
+    probe_bundle["sentences"] = [probe_bundle["sentences"][0]]
+    probe_bundle["sentences"][0]["text"] = "x"
+    probe_bundle["facts"] = []
+    base_tokens = render_evidence(probe_bundle, tok, cfg).input_tokens
+    section_header_tokens = len("[Số liệu tài chính]\n[Ngữ cảnh nguồn]".split())
+    # Fill p1-s1 so header + sentence (without section headers) hits 1024, i.e. overflows with headers
+    pad_words = 1024 - (base_tokens - section_header_tokens) + 1
+    over_bundle = copy.deepcopy(bundle)
+    over_bundle["sentences"] = [over_bundle["sentences"][0]]
+    over_bundle["sentences"][0]["text"] = " ".join(["từ"] * pad_words)
+    with pytest.raises(ValueError, match="Input budget cannot fit"):
+        render_evidence(over_bundle, tok, cfg)
+
+    # If a second shorter sentence exists, renderer skips the overflowing first sentence and stays <= 1024
+    fallback_bundle = copy.deepcopy(bundle)
+    fallback_bundle["sentences"][0]["text"] = " ".join(["từ"] * pad_words)
+    rendered = render_evidence(fallback_bundle, tok, cfg)
+    assert rendered.input_tokens <= 1024
+    assert "p1-s1" in rendered.omitted_sentence_ids
+    assert "p1-s2" in rendered.sentence_ids
