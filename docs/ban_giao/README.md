@@ -1,9 +1,9 @@
 # Hồ sơ bàn giao công việc nội bộ (Đợt nâng cấp v2)
 
-> **Cập nhật:** 24/12/2026  
+> **Cập nhật:** 27/12/2026  
 > **Tài liệu nền:** [Kế hoạch dự án & phân công v2](../PHAN_CONG_CONG_VIEC.md) · [Kế hoạch thực nghiệm M0–M5 & 4 Probes](../KE_HOACH_THUC_NGHIEM_V2.md) · [Phân công 30 Gold Test](../GOLD_TEST_ASSIGNMENT.md)
 
-Thư mục này chứa phiếu bàn giao công việc cho từng thành viên theo đúng ranh giới module của repo. Toàn bộ nền tảng TV1 (Corpus V2), TV2 (Oracle), TV3 (BARTpho basic), TV4 (4 Diagnostic Probes) đã được merge vào `main`; trọng tâm hiện tại là hoàn tất **30 Gold Test + 200–300 Verified Silver Train**, hoàn thiện `M3b` (TV2) và `train.py` (TV3) để chạy ma trận **M0 → M5**.
+Thư mục này chứa phiếu bàn giao công việc cho từng thành viên theo đúng ranh giới module của repo. Dữ liệu Train/Val mở rộng (`205/32`, TV1), Extractor `M3b` + N06–N08 (TV2), **30/30 Gold Test đóng băng SHA-256** và batch runner `M0–M5/M4` (TV5) đều đã hoàn tất trên `main`; nút thắt duy nhất còn lại là **TV3 hoàn thiện `train.py` & fine-tune checkpoint BARTpho (`M0–M5`)** để chạy tổng hợp kết quả cuối kỳ.
 
 ---
 
@@ -11,11 +11,11 @@ Thư mục này chứa phiếu bàn giao công việc cho từng thành viên th
 
 | Thành viên | Vai trò | Phiếu bàn giao | Nhánh làm việc đề xuất | Trạng thái hiện tại |
 |---|---|---|---|---|
-| **TV1 — Sơn** | Data & Preprocess | [TV1_DATA_SCALE.md](TV1_DATA_SCALE.md) | *(đã merge `main`)* | Đã đóng gói 351 báo cáo V2 (`tv1-v2-fe90287adcf47561`); chờ share `preparation.zip` & gán 12 mẫu Gold Test |
-| **TV2 — Bảo** | BiLSTM-Attention Extractor | [TV2_EXTRACTOR_V2.md](TV2_EXTRACTOR_V2.md) | `feat/tv2-structural-v2` | Đã merge Greedy Oracle; cần bổ sung Structural Features (`M3b`), train & xuất bundles M1–M3 |
-| **TV3 — Nam** | BARTpho Generator | [TV3_GENERATOR_V2.md](TV3_GENERATOR_V2.md) | `feat/tv3-finetune-loop` | Đã merge BARTpho cơ bản; cần hoàn thiện `train.py` Colab & chạy fine-tune M0–M5 |
-| **TV4 — Hoàng** | Verifier, Probes & Evaluation | [TV4_VERIFIER_PROBES.md](TV4_VERIFIER_PROBES.md) | `feat/tv4-gold-freeze-eval` | Đã merge 4 Probes (P1–P4) & bảng 30 Gold Test; chờ nhãn để lọc Silver, freeze Gold Test & chạy đánh giá |
-| **TV5 — Long** | Maintainer, Integration & Release | [TV5_INTEGRATION_RELEASE.md](TV5_INTEGRATION_RELEASE.md) | `feat/tv5-v2-integration` | Đã merge TV1–TV4, dọn V1 & nối `--extractor bilstm`; tiếp tục gán 12 Gold Test, chạy M4 & release `v2.0.0` |
+| **TV1 — Sơn** | Data & Preprocess | [TV1_DATA_SCALE.md](TV1_DATA_SCALE.md) | *(đã merge `main`)* | Đã chốt gói mở rộng chính thức `205 Train / 32 Val` (100% VERIFIED), compact renderer TV3 & báo cáo kiểm định |
+| **TV2 — Bảo** | BiLSTM-Attention Extractor | [TV2_EXTRACTOR_V2.md](TV2_EXTRACTOR_V2.md) | `feat/tv2-n06-n07-optimization` *(đã merge `main`)* | Đã train xong `M3b (E4)`, xuất bundles 3 split, hoàn tất N06–N08 & bản thảo RQ1; N09 chờ checkpoint TV3 |
+| **TV3 — Nam** | BARTpho Generator | [TV3_GENERATOR_V2.md](TV3_GENERATOR_V2.md) | `feat/tv3-finetune-loop` | Đã merge BARTpho cơ bản; **đang cần hoàn thiện `train.py` Colab & chạy fine-tune M0–M5** |
+| **TV4 — Hoàng** | Verifier, Probes & Evaluation | [TV4_VERIFIER_PROBES.md](TV4_VERIFIER_PROBES.md) | `feat/tv4-gold-freeze-eval` | Đã merge 4 Probes (P1–P4) & bản vá Probe 1; chờ checkpoint TV3 để xuất bảng tổng hợp M0–M5 & Blind Eval |
+| **TV5 — Long** | Maintainer, Integration & Release | [TV5_INTEGRATION_RELEASE.md](TV5_INTEGRATION_RELEASE.md) | *(đã đồng bộ `main`)* | Đã chốt **30/30 Gold Test & đóng băng SHA-256**, merge TV2 N06–N08, tạo `.github/CODEOWNERS` & batch runner `scripts/tv5/run_experiment_matrix.py`; chờ checkpoint TV3 để chạy M4 & gắn tag `v2.0.0` |
 
 ---
 

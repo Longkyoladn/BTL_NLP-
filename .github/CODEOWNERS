@@ -1,0 +1,54 @@
+# Code Owners for BTL_NLP- (Vietnamese Financial Report Summarization — V2)
+# Follows ownership boundaries in docs/PHAN_CONG_CONG_VIEC.md (§5 & §7).
+# TV5 (@Longkyoladn) is primary Maintainer/Integration Lead; TV4 (@Perfect-Kopiko) is backup reviewer.
+
+# Default fallback owner
+* @Longkyoladn
+
+# TV5 — Maintainer, Shared Contracts, Pipeline Integration, CI & Release (Long)
+/schemas/ @Longkyoladn @Perfect-Kopiko
+/src/pipeline/ @Longkyoladn @Perfect-Kopiko
+/.github/ @Longkyoladn @Perfect-Kopiko
+/scripts/annotation/ @Longkyoladn @Perfect-Kopiko
+/scripts/tv5/ @Longkyoladn @Perfect-Kopiko
+/tests/test_contracts.py @Longkyoladn @Perfect-Kopiko
+/tests/test_pipeline.py @Longkyoladn @Perfect-Kopiko
+/tests/test_tv5_experiment_runner.py @Longkyoladn @Perfect-Kopiko
+/pyproject.toml @Longkyoladn @Perfect-Kopiko
+/CONTRIBUTING.md @Longkyoladn
+
+# TV1 — Data Scaling & Preprocessing (Sơn)
+/src/data/ @NguyenSyTruongSon @Longkyoladn
+/src/preprocess/ @NguyenSyTruongSon @Longkyoladn
+/configs/data/ @NguyenSyTruongSon @Longkyoladn
+/docs/tv1/ @NguyenSyTruongSon @Longkyoladn
+/scripts/tv1/ @NguyenSyTruongSon @Longkyoladn
+/reports/tv1/ @NguyenSyTruongSon @Longkyoladn
+/tests/tv1/ @NguyenSyTruongSon @Longkyoladn
+
+# TV2 — BiLSTM-Attention Evidence Extractor (Bảo — update email to @handle if preferred)
+/src/models/extractor/ 24022266@vnu.edu.vn @Longkyoladn
+/configs/extractor/ 24022266@vnu.edu.vn @Longkyoladn
+/docs/tv2/ 24022266@vnu.edu.vn @Longkyoladn
+/tests/extractor/ 24022266@vnu.edu.vn @Longkyoladn
+
+# TV3 — BARTpho Generator (Nam)
+/src/models/generator/ @Nam1115 @Longkyoladn
+/configs/generator/ @Nam1115 @Longkyoladn
+/docs/tv3/ @Nam1115 @Longkyoladn
+/tests/generator/ @Nam1115 @Longkyoladn
+
+# TV4 — Numerical Verifier, Diagnostic Probes & Evaluation (Hoàng)
+/src/verifier/ @Perfect-Kopiko @Longkyoladn
+/src/evaluation/ @Perfect-Kopiko @Longkyoladn
+/scripts/tv4/ @Perfect-Kopiko @Longkyoladn
+/reports/tv4/ @Perfect-Kopiko @Longkyoladn
+/docs/ANNOTATION_GUIDELINE.md @Perfect-Kopiko @Longkyoladn
+/docs/BLIND_HUMAN_EVAL_GUIDE.md @Perfect-Kopiko @Longkyoladn
+/docs/GOLD_TEST_ASSIGNMENT.md @Perfect-Kopiko @Longkyoladn
+/tests/test_verifier.py @Perfect-Kopiko @Longkyoladn
+/tests/test_evaluation.py @Perfect-Kopiko @Longkyoladn
+/tests/test_probes.py @Perfect-Kopiko @Longkyoladn
+/tests/test_ablation.py @Perfect-Kopiko @Longkyoladn
+/tests/test_adjudicator.py @Perfect-Kopiko @Longkyoladn
+/tests/test_human_eval_agg.py @Perfect-Kopiko @Longkyoladn
