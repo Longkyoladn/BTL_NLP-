@@ -149,7 +149,12 @@ def masked_bce(
     bce = nn.functional.binary_cross_entropy_with_logits(
         x, y, pos_weight=criterion.pos_weight, reduction="none"
     )
-    modulating = torch.sigmoid(x * (1.0 - 2.0 * y)).pow(focal_gamma)
+    signed_logits = x * (1.0 - 2.0 * y)
+    if focal_gamma < 1.0:
+        # A fractional power has a singular derivative when sigmoid underflows to zero.
+        modulating = torch.exp(focal_gamma * nn.functional.logsigmoid(signed_logits))
+    else:
+        modulating = torch.sigmoid(signed_logits).pow(focal_gamma)
     return (modulating * bce).sum()
 
 

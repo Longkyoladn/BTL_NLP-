@@ -222,38 +222,37 @@ def _resolve_gold_sentence_ids(
     gold: dict[str, Any],
     source_doc: dict[str, Any] | None = None,
 ) -> set[str]:
-    """Filter `gold_extractive_ids` to valid sentence IDs, excluding table `cell_id` entries."""
-    raw_ids = [str(gid) for gid in gold.get("gold_extractive_ids", []) if gid]
-    if source_doc is not None and isinstance(source_doc.get("sentences"), list):
-        valid = {
-            str(s["sentence_id"])
-            for s in source_doc["sentences"]
-            if isinstance(s, dict) and s.get("sentence_id")
-        }
-        return {gid for gid in raw_ids if gid in valid}
-    if isinstance(gold.get("sentences"), list):
-        valid = {
-            str(s["sentence_id"])
-            for s in gold["sentences"]
-            if isinstance(s, dict) and s.get("sentence_id")
-        }
-        return {gid for gid in raw_ids if gid in valid}
+    """Resolve sentence labels, allowing mixed table cells and rejecting invalid supervision."""
+    raw_ids = gold.get("gold_extractive_ids")
+    if not isinstance(raw_ids, list) or any(
+        not isinstance(gid, str) or not gid.strip() for gid in raw_ids
+    ):
+        raise ValueError("gold_extractive_ids must be a list of non-empty IDs")
     geb = gold.get("gold_evidence_bundle")
-    if isinstance(geb, dict) and isinstance(geb.get("sentences"), list):
-        valid = {
-            str(s["sentence_id"])
-            for s in geb["sentences"]
-            if isinstance(s, dict) and s.get("sentence_id")
-        }
-        return {gid for gid in raw_ids if gid in valid}
+    records = [record for record in (source_doc, gold, geb) if isinstance(record, dict)]
     cell_ids = {
         str(c["cell_id"])
-        for t in gold.get("tables", [])
+        for record in records
+        for t in record.get("tables", [])
         if isinstance(t, dict)
         for c in t.get("cells", [])
         if isinstance(c, dict) and c.get("cell_id")
     }
-    return {gid for gid in raw_ids if gid not in cell_ids and not _TABLE_CELL_ID_RE.match(gid)}
+    gold_ids = {gid for gid in raw_ids if gid not in cell_ids and not _TABLE_CELL_ID_RE.match(gid)}
+    if not gold_ids:
+        raise ValueError("gold_extractive_ids must include at least one sentence ID")
+    for record in records:
+        sentences = record.get("sentences")
+        if isinstance(sentences, list):
+            valid_ids = {
+                s["sentence_id"] for s in sentences if isinstance(s, dict) and s.get("sentence_id")
+            }
+            if unknown_ids := gold_ids - valid_ids:
+                raise ValueError(
+                    f"gold_extractive_ids contains unknown IDs: {sorted(unknown_ids)!r}"
+                )
+            break
+    return gold_ids
 
 
 def evaluate_information_bottleneck(
@@ -301,13 +300,28 @@ def evaluate_information_bottleneck(
                     f"Document ID mismatch at index {idx}: "
                     f"bundle={bundle.document_id!r}, gold={gold_doc_id!r}"
                 )
-            if bundle.document_id in seen_doc_ids:
-                raise ValueError(
-                    f"Duplicate document_id in Probe 1 evaluation: {bundle.document_id!r}"
-                )
-            seen_doc_ids.add(bundle.document_id)
-        if src_by_id and bundle.document_id not in src_by_id:
+        if bundle.document_id in seen_doc_ids:
+            raise ValueError(f"Duplicate document_id in Probe 1 evaluation: {bundle.document_id!r}")
+        seen_doc_ids.add(bundle.document_id)
+        source = src_by_id.get(bundle.document_id)
+        if source_records is not None and source is None:
             raise ValueError(f"Missing source record for document_id: {bundle.document_id!r}")
+        if source is not None and source.get("document_id") != bundle.document_id:
+            raise ValueError(f"Document ID mismatch in source record at index {idx}")
+        if any(s.document_id != bundle.document_id for s in bundle.sentences):
+            raise ValueError(f"Document ID mismatch in bundle sentences at index {idx}")
+        for supplied in (source, gold, gold.get("gold_evidence_bundle")):
+            if not isinstance(supplied, dict):
+                continue
+            if supplied.get("document_id", bundle.document_id) != bundle.document_id:
+                raise ValueError(f"Document ID mismatch in gold evidence at index {idx}")
+            sentences = supplied.get("sentences")
+            if isinstance(sentences, list) and any(
+                isinstance(s, dict)
+                and s.get("document_id", bundle.document_id) != bundle.document_id
+                for s in sentences
+            ):
+                raise ValueError(f"Document ID mismatch in source or gold sentences at index {idx}")
 
     fact_recalls: list[float] = []
     fact_recalls_sentences_only: list[float] = []
@@ -375,18 +389,13 @@ def evaluate_information_bottleneck(
         # 2. Sentence Recall@1024 & F1 (strictly on valid sentence IDs, excluding cell IDs)
         pred_ids = _bundle_sentence_ids(bundle)
         gold_ids = _resolve_gold_sentence_ids(gold, src_by_id.get(bundle.document_id))
-        if gold_ids:
-            tp = len(pred_ids & gold_ids)
-            rec = tp / len(gold_ids)
-            prec = tp / len(pred_ids) if pred_ids else 0.0
-            f1 = (2 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
-            sent_precisions.append(prec)
-            sent_recalls.append(rec)
-            sent_f1s.append(f1)
-        else:
-            sent_precisions.append(1.0)
-            sent_recalls.append(1.0)
-            sent_f1s.append(1.0)
+        tp = len(pred_ids & gold_ids)
+        rec = tp / len(gold_ids)
+        prec = tp / len(pred_ids) if pred_ids else 0.0
+        f1 = (2 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+        sent_precisions.append(prec)
+        sent_recalls.append(rec)
+        sent_f1s.append(f1)
 
         # 3. Section Coverage Rate: distinguish TV1 4 structural sections vs TV4 4 summary roles
         covered_set: set[str] = set()

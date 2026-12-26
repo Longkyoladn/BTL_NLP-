@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -101,6 +102,106 @@ def test_pipeline_supports_textrank_and_deterministic_run_id():
         doc, config=PipelineConfig(extractor_method="lead-k", reference_period="2025-FY")
     )
     assert res_lead.audit["run_id"] != res_1.audit["run_id"]
+
+
+def test_pipeline_config_preserves_positional_arguments():
+    config = PipelineConfig(
+        "bilstm",
+        "model.ckpt",
+        "cpu",
+        15,
+        1024,
+        0,
+        23,
+        "0.02",
+        "2025-FY",
+        "legacy",
+        "mock",
+        None,
+        fact_policy="canonical_fact_sheet",
+    )
+    assert (config.top_k, config.token_budget, config.max_retries, config.seed) == (15, 1024, 0, 23)
+    assert (config.tolerance_ratio, config.reference_period, config.model_version) == (
+        "0.02",
+        "2025-FY",
+        "legacy",
+    )
+    assert config.fact_policy == "canonical_fact_sheet"
+
+
+@pytest.mark.parametrize(
+    ("target", "field", "value", "error"),
+    [
+        ("fact", "value", "9999", "facts"),
+        ("fact", "evidence_ids", ["p1-t1-r99-c99"], "facts"),
+        ("fact", "document_id", "another-doc", "facts"),
+        ("sentence", "source_span", [0, 1], "provenance"),
+        ("sentence", "document_id", "another-doc", "provenance"),
+        ("bundle", "source_fingerprint", "0" * 64, "source_fingerprint"),
+        ("bundle", "period_end", "2024-12-31", "provenance"),
+    ],
+)
+def test_pipeline_rejects_tampered_reused_evidence(target, field, value, error):
+    doc = build_golden_demo_document()
+    bundle = deepcopy(run_pipeline(doc).evidence_bundle)
+    entry = bundle if target == "bundle" else bundle[f"{target}s"][0]
+    entry[field] = value
+    with pytest.raises(ValueError, match=error):
+        run_pipeline(doc, evidence_bundle=bundle, initial_draft=default_mock_generator(bundle))
+
+
+def test_pipeline_rejects_reused_bundle_from_changed_source_or_without_fingerprint():
+    doc = build_golden_demo_document()
+    bundle = run_pipeline(doc).evidence_bundle
+    doc["pages"][0]["raw_text"] += " revised"
+    with pytest.raises(ValueError, match="source_fingerprint"):
+        run_pipeline(doc, evidence_bundle=bundle)
+    bundle.pop("source_fingerprint", None)
+    with pytest.raises(ValueError, match="source_fingerprint"):
+        run_pipeline(doc, evidence_bundle=bundle)
+
+
+def test_pipeline_rejects_fact_with_foreign_source_cell():
+    doc = build_golden_demo_document()
+    doc["tables"][0]["cells"][0]["document_id"] = "another-doc"
+    bundle = run_pipeline(doc).evidence_bundle
+    with pytest.raises(ValueError, match="Source table cell provenance"):
+        run_pipeline(doc, evidence_bundle=bundle)
+
+
+def test_pipeline_does_not_fall_back_to_unselected_facts():
+    doc = build_golden_demo_document()
+    original = run_pipeline(doc)
+    bundle = {**original.evidence_bundle, "facts": []}
+    config = PipelineConfig(max_retries=0, reference_period="2025-FY")
+    result = run_pipeline(
+        doc,
+        config,
+        evidence_bundle=bundle,
+        initial_draft=default_mock_generator(original.evidence_bundle),
+    )
+    assert result.overall_status == "REJECTED"
+
+
+def test_pipeline_run_id_tracks_reused_bundle_and_initial_draft():
+    doc = build_golden_demo_document()
+    bundle = run_pipeline(doc).evidence_bundle
+    draft = default_mock_generator(bundle)
+    first = run_pipeline(doc, evidence_bundle=bundle, initial_draft=draft).audit["run_id"]
+    reordered = dict(reversed(list(bundle.items())))
+    assert (
+        first == run_pipeline(doc, evidence_bundle=reordered, initial_draft=draft).audit["run_id"]
+    )
+    other_bundle = {**bundle, "sentences": bundle["sentences"][:-1]}
+    assert (
+        first
+        != run_pipeline(doc, evidence_bundle=other_bundle, initial_draft=draft).audit["run_id"]
+    )
+    other_draft = {**draft, "main_drivers": draft["main_drivers"] + " Theo báo cáo."}
+    assert (
+        first
+        != run_pipeline(doc, evidence_bundle=bundle, initial_draft=other_draft).audit["run_id"]
+    )
 
 
 def test_pipeline_handles_no_evidence_gracefully():
@@ -332,6 +433,11 @@ def test_m3b_and_m4_share_identical_evidence_and_first_draft_before_verifier_ret
     assert res_m4.retries_used == 1
     assert res_m4.overall_status == "VERIFIED"
     assert len(seen_attempts) == 1 and seen_attempts[0][1] is not None
+
+    tampered = deepcopy(m3b_bundle)
+    tampered["facts"][0]["value"] = "9999999999999"
+    with pytest.raises(ValueError, match="facts"):
+        run_pipeline(doc, evidence_bundle=tampered, initial_draft=default_mock_generator(tampered))
 
     with pytest.raises(ValueError, match="document_id"):
         run_pipeline(

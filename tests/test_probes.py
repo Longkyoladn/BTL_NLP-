@@ -125,6 +125,38 @@ def test_probe1_information_bottleneck() -> None:
     assert res["section_coverage_rate"] == 1.0
 
 
+@pytest.mark.parametrize(
+    "gold_labels",
+    [
+        {},
+        {"gold_extractive_ids": []},
+        {"gold_extractive_ids": "s1"},
+        {"gold_extractive_ids": ["p1-t1-r1-c1"]},
+        {"gold_extractive_ids": ["unlisted"]},
+        {"gold_extractive_ids": ["s1", "s2", "s3", "unlisted"]},
+    ],
+)
+def test_probe1_rejects_missing_or_invalid_sentence_labels(gold_labels: dict) -> None:
+    bundle = _make_bundle()
+    source = {"document_id": "doc_1", "sentences": [{"sentence_id": f"s{i}"} for i in range(1, 4)]}
+    with pytest.raises(ValueError, match="gold_extractive_ids"):
+        evaluate_information_bottleneck(
+            [bundle], [{"document_id": "doc_1", **gold_labels}], source_records={"doc_1": source}
+        )
+
+
+def test_probe1_validates_document_ids_inside_source_mapping_and_bundle() -> None:
+    bundle = _make_bundle()
+    gold = {"document_id": "doc_1", "gold_extractive_ids": ["s1", "s2", "s3"]}
+    source = {"document_id": "other", "sentences": [{"sentence_id": f"s{i}"} for i in range(1, 4)]}
+    with pytest.raises(ValueError, match="Document ID mismatch"):
+        evaluate_information_bottleneck([bundle], [gold], source_records={"doc_1": source})
+
+    bundle.sentences[0].document_id = "other"
+    with pytest.raises(ValueError, match="Document ID mismatch"):
+        evaluate_information_bottleneck([bundle], [gold])
+
+
 def test_probe1_rejects_metric_keyword_without_number_and_handles_decimal_and_tv1_fields() -> None:
     # Text mentions "cfo" without any number -> must NOT count as fact recall!
     bundle_no_num = EvidenceBundleV1Contract(

@@ -13,7 +13,7 @@ from schemas.contracts import (
 )
 
 from .bartpho import BartphoCounter
-from .records import JsonObject
+from .records import JsonObject, source_fingerprint
 from .selection import count_whitespace_tokens, select_sentences
 
 FactPolicy = Literal["raw", "canonical_fact_sheet"]
@@ -262,8 +262,7 @@ def _select_render_budget_aware(
             b["facts"] = canonical_facts
         return b
 
-    rendered_probe = None
-    for probe_sent in sorted(eligible, key=lambda s: (len(s["text"]), s["source_order"]))[:3]:
+    for probe_sent in sorted(eligible, key=lambda s: (len(s["text"]), s["source_order"])):
         try:
             rendered_probe = render_evidence(
                 _make_bundle([{**probe_sent, "salience_score": scores[probe_sent["sentence_id"]]}]),
@@ -273,9 +272,11 @@ def _select_render_budget_aware(
             )
             break
         except ValueError as error:
+            if str(error) == "Input budget cannot fit header and verifier feedback":
+                return [], 0
             if not str(error).startswith("Input budget cannot fit"):
                 raise
-    if rendered_probe is None:
+    else:
         return [], 0
 
     fixed_facts = (
@@ -284,7 +285,9 @@ def _select_render_budget_aware(
     ) and not rendered_probe.omitted_fact_ids
 
     if fixed_facts:
-        prefix_text = rendered_probe.source_text.rsplit("\n", 1)[0]
+        prefix_text = rendered_probe.source_text.removesuffix(
+            "\n" + formatted_lines[probe_sent["sentence_id"]]
+        )
         prefix_tokens = len(counter.tokenizer.encode(prefix_text, add_special_tokens=True))
 
         def measure_candidate(candidate: list[JsonObject]) -> int:
@@ -439,6 +442,7 @@ def extract_ranked(
         bundle["tokens_used"] = rendered.input_tokens
     if counter is not None:
         bundle["token_counter"] = counter.name
+    bundle["source_fingerprint"] = source_fingerprint(document)
     return bundle
 
 

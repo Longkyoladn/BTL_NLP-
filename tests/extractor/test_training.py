@@ -43,6 +43,22 @@ def test_masked_bce_matches_hand_calculation():
     torch.testing.assert_close(logits.grad, torch.tensor([[-1.0, 0.75, 0.0]]))
 
 
+@pytest.mark.parametrize("gamma", [0.001, 0.5, 0.999])
+def test_fractional_focal_bce_has_finite_gradients_for_saturated_logits(gamma):
+    logits = torch.tensor([[200.0, -200.0, math.log(3), 0.0, 500.0]], requires_grad=True)
+    labels = torch.tensor([[1.0, 0.0, 0.0, 1.0, 0.0]])
+    mask = torch.tensor([[True, True, True, True, False]])
+    criterion = nn.BCEWithLogitsLoss(pos_weight=torch.tensor(2.0), reduction="sum")
+
+    loss = masked_bce(logits, labels, mask, criterion, focal_gamma=gamma)
+    expected = (0.75**gamma) * math.log(4) + (0.5**gamma) * 2 * math.log(2)
+    assert loss.item() == pytest.approx(expected)
+    loss.backward()
+    assert logits.grad is not None and torch.isfinite(logits.grad).all()
+    assert logits.grad[0, 2] > 0 > logits.grad[0, 3]
+    assert logits.grad[0, 4] == 0
+
+
 def test_owner_uses_valid_sentence_distance_and_tie_break():
     sentences = [{"sentence_id": f"s{i}"} for i in range(8)]
     ids = [[2], [3], [4], [5], [], [], [6], [7]]

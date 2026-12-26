@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from src.models.extractor.bartpho import BartphoCounter
 from src.models.extractor.budget_report import audit_bundle
 from src.models.extractor.evidence import extract_ranked
@@ -205,6 +207,58 @@ def test_render_budget_aware_preserves_late_lctt_and_fits_verifier_feedback():
     )
     assert retry_rendered.omitted_sentence_ids == []
     assert retry_rendered.input_tokens <= tight_budget
+
+
+@pytest.mark.parametrize("probe_case", ["multiline", "after_three"])
+def test_render_budget_aware_keeps_a_complete_fitting_sentence(probe_case):
+    from src.models.generator.inputs import render_evidence
+
+    document = load_document(Path("tests/tv1/fixtures/document_record_v1.json"))
+    document["facts"] = []
+    target_text = "Dòng đầu\nDòng cuối" if probe_case == "multiline" else "Câu hợp lệ"
+    fitting_sentence = {
+        "sentence_id": "p1-s1",
+        "page": 1,
+        "source_order": 3,
+        "text": target_text,
+    }
+    document["sentences"] = [fitting_sentence]
+    counter = BartphoCounter("fixture", CharacterTokenizer())
+    baseline = extract_ranked(
+        document,
+        {"p1-s1": 0.5},
+        method="bilstm",
+        top_k=1,
+        token_budget=1024,
+        counter=counter,
+    )
+    cap = render_evidence(
+        baseline, counter.tokenizer, GeneratorConfig(max_input_tokens=1024)
+    ).input_tokens
+
+    scores = {"p1-s1": 0.5}
+    if probe_case == "after_three":
+        for i in range(3):
+            # The renderer counts provenance labels as well as sentence text.
+            sentence_id = f"p1-s{i}-" + "x" * cap
+            document["sentences"].insert(
+                i, {"sentence_id": sentence_id, "page": 1, "source_order": i, "text": "a"}
+            )
+            scores[sentence_id] = 1.0
+
+    bundle = extract_ranked(
+        document,
+        scores,
+        method="bilstm",
+        top_k=1,
+        token_budget=cap,
+        counter=counter,
+        render_budget_aware=True,
+    )
+    assert bundle["status"] == "OK"
+    assert [s["sentence_id"] for s in bundle["sentences"]] == ["p1-s1"]
+    assert bundle["sentences"][0]["text"] == target_text
+    assert bundle["tokens_used"] == cap
 
 
 def test_cost_alpha_and_source_role_bonus_preserve_source_order_without_gold_labels():
