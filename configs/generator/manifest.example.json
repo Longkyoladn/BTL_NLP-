@@ -1,0 +1,13 @@
+{
+  "schema_version": "1",
+  "dataset_version": "REPLACE_WITH_APPROVED_DATA_VERSION",
+  "eligibility_approved": false,
+  "status": "preparation_only",
+  "splits": {
+    "train": {"path": "train.jsonl", "sha256": "REPLACE_WITH_FILE_SHA256"},
+    "validation": {"path": "validation.jsonl", "sha256": "REPLACE_WITH_FILE_SHA256"},
+    "test": {"path": "test.jsonl", "sha256": "REPLACE_WITH_FILE_SHA256"}
+  },
+  "frozen_test_manifest": "frozen_test_manifest.json",
+  "silver_audit_path": "silver_audit.json"
+}

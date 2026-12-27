@@ -22,6 +22,10 @@ def parse_summary(text: str) -> dict[str, Any]:
     if stripped.startswith("{"):
         payload = json.loads(stripped)
     else:
+        # BARTpho drops underscore tokens when decoding with skip_special_tokens.
+        # Accept only these exact aliases and still enforce all four ordered sections.
+        for section in REQUIRED_SUMMARY_SECTIONS:
+            stripped = stripped.replace("[" + section.replace("_", "") + "]", "[" + section + "]")
         markers = list(_MARKER.finditer(stripped))
         if tuple(match.group(1) for match in markers) != REQUIRED_SUMMARY_SECTIONS:
             raise ValueError("Expected all four summary markers exactly once, in contract order")

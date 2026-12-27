@@ -1,9 +1,45 @@
-# TV3 — BARTpho cơ bản
+# TV3 — BARTpho Generator
 
-Phần này nối các đầu ra đã có của TV1/TV2/TV5 với verifier TV4. Phạm vi hiện tại gồm
-đọc dữ liệu export, chuẩn bị input/target, inference pretrained hoặc checkpoint cục bộ,
-và tích hợp vào pipeline. Chưa triển khai training loop, resume huấn luyện, ablation
-hay đánh giá chất lượng trên corpus thật.
+## Kết quả pilot trên Kaggle
+
+Đã kiểm tra M0 baseline, M1, M2, M3 phiên bản V3 và M5 Slots V2 trên validation. Xem [bảng so sánh và phân tích lỗi](VALIDATION_PILOT.md) và [model card](MODEL_CARD.md). Chưa đánh giá trên Gold Test.
+
+## Chạy lại M1, M2 và M3 trên Kaggle
+
+Dùng [notebook V3](TV3_V3.ipynb) với hai gói riêng tư. Từ thư mục gốc của nhánh bàn giao, tạo gói mã nguồn bằng lệnh sau.
+
+```sh
+git archive --format=zip --output=tv3_v3_code.zip HEAD src scripts schemas configs/generator pyproject.toml
+```
+
+Dùng lại `tv3_v3_data.zip` của TV3 nếu có. Để tạo lại từ bản pilot TV1 và tệp bàn giao của TV2, chạy các lệnh sau với thư mục đích mới. Chỉ đưa train và validation vào gói này.
+
+```sh
+python -m src.models.generator.prepare_v3 data/tv3-expanded-v2 tv2-handoff-v2-complete.zip data/tv3-v3
+python -m zipfile -c tv3_v3_data.zip data/tv3-v3
+```
+
+Gắn hai gói vào notebook, bật GPU, Internet và secret `HF_TOKEN`. Chọn `EXPERIMENT` là M1, M2 hoặc M3 (M3b), rồi chạy Run All trong phiên riêng. Lưu phiên bản riêng tư kèm output. M0 và M5 trong bảng kết quả dùng các cấu hình cũ ở mục v2 và [Slots V2](M5_SLOTS.md).
+
+## Bàn giao tiếp theo
+
+- TV2 và TV3 cần đối chiếu cách tính tổng phải thu trong bảng số liệu đầu vào.
+- TV3 cần chuyển riêng thư mục `tv3_v3_runs/M3/best_model/` kèm tokenizer và `SHA256SUMS.json` cho TV5 để thử M4. SHA-256 của `best.pt` trong tệp tổng hợp chỉ áp dụng cho tệp checkpoint đó.
+- Khi nhóm chốt Gold Test, TV3 cần xuất năm bộ SummaryDraftV1 kèm độ trễ cho TV4 và TV5. Các điểm validation hiện tại chỉ phục vụ đánh giá thử.
+
+## Lịch sử bàn giao v2
+
+Đã bổ sung training loop, data audit, batch prediction M0/M1/M2/M3/M5 và notebook
+Kaggle. Xem [hướng dẫn Kaggle](KAGGLE_GUIDE.md), [notebook](tv3_finetune_kaggle.ipynb),
+[kiểm tra đầu vào](INPUT_READINESS.json) và [MODEL_CARD](MODEL_CARD.md).
+Trạng thái bàn giao và kết quả kiểm thử v2 nằm ở [STATUS_V2.md](STATUS_V2.md).
+Các mục bên dưới mô tả mốc adapter cơ bản trước v2; training loop hiện nằm tại
+`src/models/generator/train.py`. GPU fine-tune chính thức chưa được thực hiện.
+
+Module nối đầu ra TV1/TV2/TV5 với verifier TV4. Mốc adapter gồm đọc dữ liệu export,
+chuẩn bị input/target, inference pretrained/local checkpoint và tích hợp pipeline.
+Bản v2 bổ sung training loop và resume; việc chạy năm lượt đối chứng bằng dữ liệu
+được duyệt thực hiện theo notebook Kaggle ở trên.
 
 ## Đối chiếu các nhánh
 
@@ -141,7 +177,7 @@ Test checkpoint mBART nhỏ tự tạo thực hiện load/generate offline, khô
 tóm tắt. Test retry dùng đầu ra kiểm soát để kiểm tra luồng feedback. CI cài extra TV3
 và chạy test nhưng không tải trọng số từ Hub hoặc huấn luyện đầy đủ.
 
-Còn lại cho mốc TV3 hoàn chỉnh: nhãn đã duyệt trên corpus thật; fine-tune/resume;
+Còn lại cho nghiệm thu thực nghiệm TV3: nhãn đã duyệt trên corpus thật; chạy fine-tune;
 chọn checkpoint bằng validation; ROUGE/BERTScore và factuality qua TV4; ablation và
 model card dựa trên kết quả thực. Chưa có kết luận chất lượng BARTpho trên 24 báo cáo.
 

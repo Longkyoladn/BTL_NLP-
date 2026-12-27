@@ -1,0 +1,21 @@
+{
+  "generator": {
+    "model_name_or_path": "vinai/bartpho-syllable",
+    "revision": "36eee8b4d648dd99da56462edcda3c5c97f7f3de",
+    "device": "cuda",
+    "max_input_tokens": 1024,
+    "max_new_tokens": 512,
+    "num_beams": 4,
+    "no_repeat_ngram_size": 3
+  },
+  "epochs": 3,
+  "batch_size": 1,
+  "gradient_accumulation_steps": 8,
+  "learning_rate": 0.00003,
+  "weight_decay": 0.01,
+  "max_grad_norm": 1.0,
+  "precision": "fp16",
+  "gradient_checkpointing": true,
+  "seed": 42,
+  "save_every_steps": 10
+}

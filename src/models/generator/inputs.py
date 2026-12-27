@@ -96,6 +96,10 @@ def render_evidence(
         f"Doc: {validated.document_id[:20]}"
     )
     lines = [header]
+    if config.use_year_slots:
+        from .slots import years
+
+        lines.append(" ".join(k + " " + v for k, v in years(bundle).items()))
     if feedback:
         # Only TV4 failure descriptions are carried into the retry, not replacement numbers.
         lines.append("[verifier_feedback] " + _json(feedback))
@@ -107,7 +111,15 @@ def render_evidence(
         raise ValueError("Input budget cannot fit header and verifier feedback")
 
     def sentence_line(sentence: Any) -> str:
-        return f"[{sentence.sentence_id}|tr.{sentence.page}] {sentence.text}"
+        text = sentence.text
+        if config.use_year_slots and "</td>" in text:
+            import re
+
+            # Preserve row/column boundaries and cell contents, even in OCR fragments.
+            text = re.sub(r"(?i)</td\s*>", " | ", text)
+            text = re.sub(r"(?i)</tr\s*>", "\n", text)
+            text = re.sub(r"(?i)</?(?:table|tbody|tr|td)\b[^>]*>", " ", text)
+        return f"[{sentence.sentence_id}|tr.{sentence.page}] {text}"
 
     # Prioritize concise non-table sentences when reserving at least one source sentence,
     # preserving document source_order among non-table sentences.
@@ -119,7 +131,8 @@ def render_evidence(
         (
             s
             for s in ordered_sentences
-            if count([*lines, sentence_line(s)]) <= config.max_input_tokens
+            if count([*lines, "[Số liệu tài chính]", "[Ngữ cảnh nguồn]", sentence_line(s)])
+            <= config.max_input_tokens
         ),
         None,
     )
@@ -165,8 +178,22 @@ def render_evidence(
         pages = sorted({str(x.page) for x in flist if x.page is not None})
         for item in flist:
             tag = "YoY" if item.metric.endswith("_yoy") else item.period[:4]
-            parts.append(f"{tag}:{_format_value(item.value, item.unit)}")
-        pg = f" (tr.{','.join(pages)})" if pages else ""
+            if config.use_fact_slots and item.unit in {
+                "VND",
+                "million_VND",
+                "billion_VND",
+                "thousand_VND",
+                "percent",
+            }:
+                from .slots import display, token_for
+
+                slot = token_for(item.metric, item.period, str(bundle.get("period_end", ""))[:4])
+                # V3 header defines the two periods. Retain literal dates for untagged facts.
+                prefix = slot if config.use_year_slots and slot else f"{tag}:{slot}"
+                parts.append(f"{prefix} {display(item.value, item.unit)}")
+            else:
+                parts.append(f"{tag}:{_format_value(item.value, item.unit)}")
+        pg = f" (tr.{','.join(pages)})" if pages and not config.use_year_slots else ""
         line = f"- {METRIC_VI.get(base, base)}{pg}: " + "; ".join(parts)
         candidate_lines = [*lines, *fact_lines, line, "[Ngữ cảnh nguồn]", first_line]
         if count(candidate_lines) <= config.max_input_tokens:

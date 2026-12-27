@@ -1,0 +1,76 @@
+{
+  "ready": true,
+  "manifest": "data\\tv3-expanded-v2\\tv3_manifest.json",
+  "errors": [],
+  "warnings": [
+    "Pilot only: AI review does not establish human approval",
+    "Check omitted_facts: model sees only evidence retained under the token budget"
+  ],
+  "counts": {
+    "train": 205,
+    "validation": 32
+  },
+  "experiments": [
+    "M0",
+    "M1",
+    "M2",
+    "M5"
+  ],
+  "token_lengths": {
+    "train": {
+      "M0": {
+        "samples": 205,
+        "max_input": 1024,
+        "max_target": 598,
+        "omitted_facts": 0
+      },
+      "M1": {
+        "samples": 205,
+        "max_input": 1022,
+        "max_target": 598,
+        "omitted_facts": 0
+      },
+      "M2": {
+        "samples": 205,
+        "max_input": 1024,
+        "max_target": 598,
+        "omitted_facts": 0
+      },
+      "M5": {
+        "samples": 205,
+        "max_input": 1024,
+        "max_target": 598,
+        "omitted_facts": 0
+      }
+    },
+    "validation": {
+      "M0": {
+        "samples": 32,
+        "max_input": 1024,
+        "max_target": 590,
+        "omitted_facts": 0
+      },
+      "M1": {
+        "samples": 32,
+        "max_input": 1013,
+        "max_target": 590,
+        "omitted_facts": 0
+      },
+      "M2": {
+        "samples": 32,
+        "max_input": 1024,
+        "max_target": 590,
+        "omitted_facts": 0
+      },
+      "M5": {
+        "samples": 32,
+        "max_input": 1024,
+        "max_target": 590,
+        "omitted_facts": 0
+      }
+    }
+  },
+  "include_test": false,
+  "mode": "pilot_ai_checked",
+  "dataset_version": "tv1-v2-fe90287adcf47561-expanded"
+}
