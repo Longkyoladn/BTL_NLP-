@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from schemas.contracts import EvidenceBundleV1Contract
@@ -27,11 +28,16 @@ def load_tokenizer(config: GeneratorConfig) -> Any:
         from transformers import AutoTokenizer
     except ImportError as exc:
         raise GenerationError('Install TV3 dependencies: pip install -e ".[tv3]"') from exc
-    return AutoTokenizer.from_pretrained(
+    tokenizer = AutoTokenizer.from_pretrained(
         config.model_name_or_path,
         revision=config.revision,
         local_files_only=config.local_files_only,
     )
+    if config.use_fact_slots:
+        from .slots import register
+
+        register(tokenizer, config.use_year_slots)
+    return tokenizer
 
 
 class BartphoGenerator:
@@ -62,6 +68,11 @@ class BartphoGenerator:
         if self.tokenizer is None:
             self.tokenizer = load_tokenizer(self.config)
         if self.model is None:
+            directory = Path(self.config.model_name_or_path)
+            if (directory / "SHA256SUMS.json").is_file():
+                from .train import verify_export
+
+                verify_export(directory)
             try:
                 from transformers import AutoModelForSeq2SeqLM
             except ImportError as exc:
@@ -115,11 +126,21 @@ class BartphoGenerator:
             # Tokenizers may expose a slightly different __call__ implementation: fail closed.
             if encoded["input_ids"].shape[-1] > self.config.max_input_tokens:
                 raise ValueError("Encoded evidence exceeds max_input_tokens")
+            kwargs: dict[str, Any] = dict(self.config.generation_kwargs())
+            if self.config.use_fact_slots:
+                from .slots import ground, mapping, restore, unavailable
+
+                slots = mapping(evidence_bundle, rendered.fact_ids, self.config.use_year_slots)
+                kwargs["suppress_tokens"] = unavailable(self.tokenizer, slots)
             with torch.inference_mode():
-                tokens = self.model.generate(**encoded, **self.config.generation_kwargs())
+                tokens = self.model.generate(**encoded, **kwargs)
             text = self.tokenizer.decode(tokens[0], skip_special_tokens=True)
             self.last_run["raw_text"] = text
-            draft = parse_summary(text)
+            draft = parse_summary(
+                restore(ground(text, slots, hybrid_v4=self.config.hybrid_v4), slots)
+                if self.config.use_fact_slots
+                else text
+            )
             draft["generation_metadata"] = dict(self.last_run)
             return draft
         except GenerationError as exc:

@@ -1,0 +1,32 @@
+[
+  {
+    "model": "M0",
+    "archive": "M0.zip",
+    "files_verified": 8,
+    "sha256": "685e57a0472ed0700db9e145499312619441fe733bdd8f8046782da563faac95"
+  },
+  {
+    "model": "M1",
+    "archive": "M1.zip",
+    "files_verified": 9,
+    "sha256": "e540295d4fd1880d51a9878d29e83df2d3857320f6000d2e10b75a74cff0bc75"
+  },
+  {
+    "model": "M2",
+    "archive": "M2.zip",
+    "files_verified": 9,
+    "sha256": "ab9600f923a248a02e2b79029bdde84f8880f1ea96684c019eda1a9c61b9b264"
+  },
+  {
+    "model": "M3",
+    "archive": "M3.zip",
+    "files_verified": 9,
+    "sha256": "1c48ee4e9cd1da6d85893a3b601ec132398c18beff3a6f860c076d72786631c6"
+  },
+  {
+    "model": "M5",
+    "archive": "M5.zip",
+    "files_verified": 9,
+    "sha256": "06ae5c2e75c03af79802fa5f6e4b52de14c2c396983f240781b3b8cb9cf5ff2f"
+  }
+]
