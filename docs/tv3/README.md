@@ -14,6 +14,8 @@ M3 là cấu hình chính để tích hợp M4. Các số liệu dưới đây t
 
 ## Huấn luyện và đánh giá
 
+Cả năm mô hình đã chạy 5 epoch ban đầu và 2 epoch tinh chỉnh. M3 giữ checkpoint giai đoạn 2, bốn mô hình còn lại giữ checkpoint giai đoạn 1. Xem [biểu đồ 5 epoch](loss_phase_1.png), [biểu đồ 2 epoch](loss_phase_2.png) và [số liệu từng epoch](loss_by_epoch.csv).
+
 Chạy python -m src.models.generator với lệnh con audit, train hoặc predict và manifest riêng của TV3. Cờ --pilot dùng cho train và validation đã được AI kiểm tra.
 
 - [M0](../../configs/generator/train_kaggle.json) dùng văn bản trong ngân sách 1.024 token.

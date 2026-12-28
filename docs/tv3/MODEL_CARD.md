@@ -11,17 +11,25 @@ Mục tiêu là tóm tắt báo cáo tài chính tiếng Việt thành bốn m�
 | Sinh văn bản | Tối đa 1.024 token đầu vào, 640 token mới, 4 beams. M0 chặn lặp cụm 3 token. Các mô hình còn lại dùng repetition penalty 1,03 |
 | Chọn epoch | Validation loss thấp nhất trong mỗi lượt chạy. Sau đó so sánh các lượt theo bảng thực nghiệm |
 
-| Cấu hình | Giai đoạn được giữ | LR ban đầu | Epoch chọn | Val loss | Hậu xử lý khi đo N09 |
+## Cấu hình bàn giao
+
+Mỗi mô hình đã hoàn thành **5 epoch huấn luyện ban đầu và 2 epoch tinh chỉnh bổ sung**. Tổng số epoch chạy thử của một mô hình là 7. Checkpoint bàn giao của M3 kế thừa 5 epoch đầu và 2 epoch bổ sung. Với M0, M1, M2 và M5, trọng số bàn giao dừng ở epoch 5 của giai đoạn 1.
+
+| Mô hình | Phương pháp | Giai đoạn chọn | Epoch trong giai đoạn | Validation loss | Hậu xử lý khi đo N09 |
 |---|---|---:|---:|---:|---|
-| M0 | Huấn luyện lại trên N09 | 2e-5 | 5/5 | 0,8068 | Không dùng slots |
-| M1 | Lead-k | 2e-5 | 5/5 | 0,4581 | Slots chỉ tiêu và năm, kết hợp |
-| M2 | TextRank | 2e-5 | 5/5 | 0,4553 | Slots chỉ tiêu và năm, kết hợp |
-| M3 | Tinh chỉnh bổ sung | 5e-6 | 2/2 | 0,3109 | Slots chỉ tiêu và năm, kết hợp |
-| M5 | Oracle, mã chỉ tiêu | 2e-5 | 5/5 | 0,2709 | Slots chỉ tiêu, không dùng hybrid |
+| M0 | Truncate | 1 | 5 | 0,8068 | Không dùng slots |
+| M1 | Lead-k | 1 | 5 | 0,4581 | Mã chỉ tiêu và năm, hậu xử lý kết hợp |
+| M2 | TextRank | 1 | 5 | 0,4553 | Mã chỉ tiêu và năm, hậu xử lý kết hợp |
+| M3 | BiLSTM-Attention | 2 | 2 | 0,3109 | Mã chỉ tiêu và năm, hậu xử lý kết hợp |
+| M5 | Oracle | 1 | 5 | 0,2709 | Mã chỉ tiêu, không dùng hậu xử lý kết hợp |
 
-![Loss theo epoch của từng lượt huấn luyện được chọn](loss_selected.png)
+Tốc độ học ban đầu lần lượt là 2e-5 và 5e-6. Giai đoạn 2 của M1, M2, M3 và M5 nhân đôi trọng số lỗi trên các mã đặc biệt khi train. Validation loss không nhân trọng số. Xem [phân tích lựa chọn](FINETUNE_EXPERIMENT_REPORT.md) và [35 dòng số liệu theo epoch](loss_by_epoch.csv).
 
-M1 và M2 lấy lịch sử huấn luyện từ bản tổng hợp pilot. M0 và M3 dùng lịch sử trong ZIP N09. M5 dùng lịch sử từ gói kết quả M5. Mỗi ô có thang dọc riêng. M3 tăng gấp đôi trọng số lỗi trên các mã đặc biệt khi train và giữ nguyên trọng số khi tính validation loss. Không xếp hạng mô hình theo loss giữa các lượt có mục tiêu mã hóa khác nhau.
+![Giai đoạn 1, năm epoch mỗi mô hình](loss_phase_1.png)
+
+![Giai đoạn 2, hai epoch mỗi mô hình](loss_phase_2.png)
+
+Trong CSV, best_in_phase đánh dấu epoch có validation loss thấp nhất của từng lượt. selected_for_handoff đánh dấu đúng một checkpoint bàn giao cho mỗi mô hình. Cột source phân biệt nhật ký trực tiếp (archive), số liệu pilot đã tổng hợp (pilot_summary) và kết quả đọc lần trước (previous_result_review).
 
 ## Nhận diện trọng số
 
