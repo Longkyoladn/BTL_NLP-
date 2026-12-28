@@ -27,7 +27,7 @@ Tốc độ học ban đầu lần lượt là 2e-5 và 5e-6. Giai đoạn 2 c�
 
 ![Giai đoạn 1, năm epoch mỗi mô hình](loss_phase_1.png)
 
-![Giai đoạn 2, hai epoch mỗi mô hình](loss_phase_2.png)
+![So sánh train loss và validation loss bằng cột nhóm ở hai epoch tinh chỉnh](loss_phase_2.png)
 
 Trong CSV, best_in_phase đánh dấu epoch có validation loss thấp nhất của từng lượt. selected_for_handoff đánh dấu đúng một checkpoint bàn giao cho mỗi mô hình. Cột source phân biệt nhật ký trực tiếp (archive), số liệu pilot đã tổng hợp (pilot_summary) và kết quả đọc lần trước (previous_result_review).
 

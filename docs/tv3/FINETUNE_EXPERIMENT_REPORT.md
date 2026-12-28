@@ -8,7 +8,7 @@ TV3 so sánh năm cách cung cấp thông tin cho BARTpho và đánh giá tác �
 
 M0 đọc phần đầu tài liệu. M1, M2 và M3 lần lượt dùng Lead-k, TextRank và BiLSTM-Attention để chọn bằng chứng. M5 nhận bằng chứng chuẩn Oracle nhằm ước lượng chất lượng khi bằng chứng được cung cấp sẵn. M5 không đại diện cho tình huống triển khai trên báo cáo chưa gán nhãn.
 
-Mỗi cấu hình được đo trước và sau khi tinh chỉnh với cùng cách sinh trong từng cặp. Hệ thống chọn epoch có validation loss thấp nhất trong mỗi lượt. Việc chọn giữa hai lượt còn xét chất lượng đầu ra. Xem [cấu hình, đường cong loss và nhận diện checkpoint](MODEL_CARD.md).
+Mỗi cấu hình được đo trước và sau khi tinh chỉnh với cùng cách sinh trong từng cặp. Hệ thống chọn epoch có validation loss thấp nhất trong mỗi lượt. Việc chọn giữa hai lượt còn xét chất lượng đầu ra. Xem [cấu hình, biểu đồ loss và nhận diện checkpoint](MODEL_CARD.md).
 
 ## 2. Lịch sử huấn luyện và lựa chọn checkpoint
 
@@ -22,9 +22,19 @@ Cả năm lượt bắt đầu với tốc độ học 2e-5 và đạt validatio
 
 ### Giai đoạn 2 · Tinh chỉnh bổ sung
 
-Mỗi mô hình bắt đầu từ checkpoint tốt nhất của chính nó ở giai đoạn 1. Tốc độ học ban đầu giảm còn 5e-6. M1, M2, M3 và M5 tăng gấp đôi trọng số lỗi trên các mã đặc biệt khi huấn luyện. M0 không sử dụng cơ chế này. Validation loss giữ cách tính không nhân trọng số. Từng ô có thang dọc riêng, vì vậy cần đọc giá trị trên trục khi so sánh.
+Mỗi mô hình bắt đầu từ checkpoint tốt nhất của chính nó ở giai đoạn 1. Tốc độ học ban đầu giảm còn 5e-6. M1, M2, M3 và M5 tăng gấp đôi trọng số lỗi trên các mã đặc biệt khi huấn luyện. M0 không sử dụng cơ chế này. Validation loss giữ cách tính không nhân trọng số. Hai biểu đồ cột dùng chung thang tuyến tính từ 0. Mỗi cặp cột biểu diễn hai epoch của cùng một mô hình.
 
 ![Train loss và validation loss trong 2 epoch tinh chỉnh của cả năm mô hình](loss_phase_2.png)
+
+| Mô hình | Validation loss · epoch 1 | Validation loss · epoch 2 | Δ validation loss |
+|---|---:|---:|---:|
+| M0 | 0,8036 | 0,8087 | +0,0051 |
+| M1 | 0,3184 | 0,2946 | −0,0238 |
+| M2 | 0,3181 | 0,3088 | −0,0093 |
+| M3 | 0,3276 | 0,3109 | −0,0167 |
+| M5 | 0,2656 | 0,2672 | +0,0016 |
+
+Train loss giảm ở cả năm mô hình. Validation loss giảm ở M1, M2 và M3, trong khi M0 và M5 tăng nhẹ. Hai điểm đo chỉ cho biết thay đổi giữa hai epoch, chưa đủ để kết luận mô hình bị quá khớp. Các chênh lệch trong báo cáo được tính từ số liệu gốc trước khi làm tròn.
 
 ### Chọn checkpoint để bàn giao
 
@@ -38,7 +48,7 @@ Trong mỗi lượt, chọn epoch có validation loss thấp nhất. Sau đó so
 | M3 | 5 / 0,4552 | 2 / 0,3109 | GĐ 2 · epoch 2 |
 | M5 | 5 / 0,2709 | 1 / 0,2656 | GĐ 1 · epoch 5 |
 
-Ở giai đoạn 2, M0 và M5 đạt validation loss thấp nhất ở epoch 1 rồi tăng nhẹ. M1, M2 và M3 đạt mức thấp nhất ở epoch 2. Riêng M3, validation loss giảm từ 0,3276 xuống 0,3109. So sánh giữa hai giai đoạn cần tính đến thay đổi về bằng chứng và hàm mất mát. Ví dụ, M1 có validation loss thấp hơn ở lượt sau nhưng số bản vượt kiểm chứng giảm từ 26 xuống 15.
+Với M3, epoch 2 ở giai đoạn 2 kế thừa trọng số từ epoch 5 của giai đoạn 1. Khi chọn giữa hai giai đoạn, nhóm xem xét cả thay đổi về bằng chứng và hàm mất mát. M1 có validation loss thấp hơn ở lượt sau nhưng số bản vượt kiểm chứng giảm từ 26 xuống 15.
 
 [Bảng loss theo epoch](loss_by_epoch.csv) gồm 35 cặp train loss và validation loss. Lịch sử giai đoạn 1 của M1, M2 lấy từ bảng tổng hợp pilot. Hai epoch bổ sung của M1 dùng số liệu đã đọc từ tệp result.json trong lần đối chiếu trước. Các dòng còn lại lấy từ nhật ký trong gói kết quả từng lượt.
 
@@ -57,6 +67,10 @@ Trong mỗi lượt, chọn epoch có validation loss thấp nhất. Sau đó so
 ROUGE đo độ trùng khớp với tóm tắt tham chiếu. Chương trình tính trung bình trên cả 32 mẫu và dùng chuỗi rỗng cho bản sai định dạng. Một bản hợp lệ phải có đủ bốn mục đúng thứ tự và dài 250–400 từ. VERIFIED là số bản vượt Verifier chia cho toàn bộ 32 mẫu. Chỉ số này không đo tỷ lệ chính xác của từng con số hoặc mức độ đầy đủ của bản tóm tắt.
 
 ## 4. Tác động của tinh chỉnh bổ sung
+
+![So sánh ROUGE-L và tỷ lệ VERIFIED trên 32 báo cáo trước và sau tinh chỉnh](validation_comparison.png)
+
+Mỗi cặp cột so sánh checkpoint tốt nhất của hai giai đoạn trên cùng 32 báo cáo. Cột chênh lệch bên trái dùng điểm phần trăm ROUGE-L, cột bên phải dùng số bản vượt kiểm chứng. M1 và M2 đều tăng ROUGE-L nhưng mỗi mô hình mất ròng 11 bản VERIFIED. M3 tăng ROUGE-L 5,51 điểm phần trăm, giữ mức 27/32 bản VERIFIED và đạt đủ 32 bản đúng định dạng.
 
 | Mô hình | ROUGE-L trước → sau | Đúng định dạng trước → sau | VERIFIED trước → sau | Giai đoạn giữ lại |
 |---|---:|---:|---:|---|
