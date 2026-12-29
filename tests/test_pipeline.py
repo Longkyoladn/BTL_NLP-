@@ -444,3 +444,67 @@ def test_m3b_and_m4_share_identical_evidence_and_first_draft_before_verifier_ret
             doc,
             evidence_bundle={**m3b_bundle, "document_id": "wrong-doc-id"},
         )
+
+
+def test_n09_canonical_totals_replay_without_weakening_m4_source_checks():
+    from src.models.extractor.evidence import extract_ranked
+    from src.pipeline.runner import _validate_reused_bundle
+
+    doc = build_golden_demo_document()
+    doc["metadata"] = {"report_scope": "consolidated"}
+    doc["provenance"] = {"sha256": "0" * 64}
+    doc["facts"] = []
+    rows = [
+        ("Các khoản phải thu ngắn hạn", "100000000000"),
+        ("Các khoản phải thu dài hạn", "40000000000"),
+        ("Vay và nợ thuê tài chính ngắn hạn", "60000000000"),
+        ("Vay và nợ thuê tài chính dài hạn", "70000000000"),
+    ]
+    doc["tables"] = [
+        {
+            "document_id": doc["document_id"],
+            "table_id": "p1-t1",
+            "page": 1,
+            "section_type": "balance_sheet",
+            "headers": ["Chỉ tiêu", "2025"],
+            "cells": [
+                {
+                    "document_id": doc["document_id"],
+                    "cell_id": f"p1-t1-r{i}-c1",
+                    "page": 1,
+                    "row_index": i,
+                    "column_index": 1,
+                    "row_label": label,
+                    "raw_text": value,
+                    "normalized_value": value,
+                    "raw_unit": "VND",
+                    "normalized_unit": "VND",
+                    "scale_factor": "1",
+                    "period": "2025",
+                }
+                for i, (label, value) in enumerate(rows)
+            ],
+        }
+    ]
+    bundle = extract_ranked(
+        doc,
+        {s["sentence_id"]: 1.0 for s in doc["sentences"]},
+        method="bilstm",
+        top_k=15,
+        token_budget=1024,
+        counter=None,
+        include_page_table_facts=True,
+        fact_policy="canonical_fact_sheet",
+    )
+    values = {fact["metric"]: fact["value"] for fact in bundle["facts"]}
+    assert values["receivables"] == "140000000000"
+    assert values["total_debt"] == "130000000000"
+    _validate_reused_bundle(doc, bundle)
+    tampered = deepcopy(bundle)
+    tampered["facts"][0]["value"] = "1"
+    with pytest.raises(ValueError, match="facts"):
+        _validate_reused_bundle(doc, tampered)
+    tampered = deepcopy(bundle)
+    tampered["source_fingerprint"] = "wrong"
+    with pytest.raises(ValueError, match="source_fingerprint"):
+        _validate_reused_bundle(doc, tampered)

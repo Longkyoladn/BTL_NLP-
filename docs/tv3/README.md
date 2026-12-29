@@ -1,37 +1,65 @@
-# TV3 — BARTpho cơ bản
+# TV3 · BARTpho cho báo cáo tài chính
 
-Phần này nối các đầu ra đã có của TV1/TV2/TV5 với verifier TV4. Phạm vi hiện tại gồm
-đọc dữ liệu export, chuẩn bị input/target, inference pretrained hoặc checkpoint cục bộ,
-và tích hợp vào pipeline. Chưa triển khai training loop, resume huấn luyện, ablation
-hay đánh giá chất lượng trên corpus thật.
+[Báo cáo thực nghiệm](FINETUNE_EXPERIMENT_REPORT.md) · [Kết quả CSV](validation_submission.csv) · [Thông số và biểu đồ loss](MODEL_CARD.md) · [Mã kiểm tra trọng số](checkpoint_manifest.json)
 
-## Đối chiếu các nhánh
+M3 là cấu hình chính để tích hợp M4. Các số liệu dưới đây thuộc 32 báo cáo validation. Chưa có điểm Gold Test trong đợt bàn giao này.
 
-Đã `git fetch --all --prune` và đối chiếu toàn bộ 14 nhánh công việc trên `origin`
-ngày 09-12-2026, trước khi triển khai trên `feat/generator-tv3-basic` từ `main@8d8f742`.
-Các nhánh đã vào main được đọc qua phiên bản tích hợp hiện tại, gồm những sửa lỗi
-sau merge; không lấy lại phiên bản schema cũ của từng nhánh.
+| Mô hình | Đầu vào | ROUGE-L | Vượt kiểm chứng |
+|---|---|---:|---:|
+| M0 | Phần đầu báo cáo | 37,44% | 0/32 |
+| M1 | Lead-k | 64,71% | 26/32 |
+| M2 | TextRank | 62,60% | 23/32 |
+| M3 | BiLSTM-Attention | 68,46% | 27/32 |
+| M5 | Oracle | 91,70% | 27/32 |
 
-| Nhánh trên origin | HEAD | Phần đã đối chiếu để nối TV3 |
-|---|---|---|
-| `congviectv1-son` | `df90609` | DocumentRecord, số Decimal, bảng, provenance và bàn giao dữ liệu |
-| `demo/tv2-stage1` | `9330250` | Lead-k/TextRank và EvidenceBundleV1 |
-| `feat/extractor-tv2` | `8011ad0` | BiLSTM train/infer, ngân sách chọn câu và CLI UTF-8 |
-| `docs/annotation-guideline` | `2243a54` | Bốn mục, 250–400 từ, evidence và quy trình review nhãn |
-| `docs/blind-human-eval` | `fe00353` | Đánh giá người, chưa thực hiện ở mốc cơ bản |
-| `feat/verifier-core` | `e21f827` | SummaryDraftV1, chuẩn hóa số và verify_summary |
-| `feat/verifier-30-cases` | `4a19629` | Các ca số, đơn vị, dấu và kỳ |
-| `feat/evaluation-harness` | `ab8b9dc` | Hàm đánh giá generator, extractor và verifier dùng chung |
-| `feat/test-adjudication` | `221ce42` | Nhãn reviewed/adjudicated/frozen và khóa test |
-| `feat/ablation-error-analysis` | `fd6afa0` | Giao diện retry và báo cáo lỗi cho giai đoạn sau |
-| `feat/human-eval-regression` | `1e519b4` | Tổng hợp chấm người và regression gate cho giai đoạn sau |
-| `feat/verifier-demo` | `de641fb` | Luồng kiểm chứng và retry mẫu |
-| `feat/tv5-long` | `99dc8fb` | Schema chung, pipeline, CI; verifier kiểm mọi số trong câu |
-| `feat/long-annotation-pipeline-24` | `84a0693` | JSONL export gold/baseline của 24 báo cáo và validator nhãn |
+## Huấn luyện và đánh giá
 
-13 nhánh cuối đã là tổ tiên của main. Nhánh TV1 riêng không là tổ tiên do lịch sử
-commit khác nhau, nhưng phần code đã có trên main; chênh lệch trong source/test TV1
-là sửa tiêu đề bảng và fixture tương ứng. Không cần merge lại nhánh đó.
+Cả năm mô hình đã chạy 5 epoch ban đầu và 2 epoch tinh chỉnh. M3 giữ checkpoint giai đoạn 2, bốn mô hình còn lại giữ checkpoint giai đoạn 1. Xem [biểu đồ 5 epoch](loss_phase_1.png), [biểu đồ 2 epoch](loss_phase_2.png), [ROUGE-L và VERIFIED trước và sau](validation_comparison.png) và [số liệu từng epoch](loss_by_epoch.csv).
+
+Chạy python -m src.models.generator với lệnh con audit, train hoặc predict và manifest riêng của TV3. Cờ --pilot dùng cho train và validation đã được AI kiểm tra.
+
+- [M0](../../configs/generator/train_kaggle.json) dùng văn bản trong ngân sách 1.024 token.
+- [M1, M2 và M3](../../configs/generator/train_v3.json) dùng mã chỉ tiêu và kỳ báo cáo. [Bước tinh chỉnh M3](../../configs/generator/train_m3_v4.json) cần checkpoint M3/best_model. Bật hybrid_v4 khi dự đoán cho cả ba như trong notebook để khớp với báo cáo.
+- [M5](../../configs/generator/train_m5_slots.json) sử dụng mã chỉ tiêu với bằng chứng Oracle.
+
+## Bàn giao Gold Test
+
+Tạo lại gói đầu vào từ chính phiên bản code chuẩn bị merge. Lệnh này chỉ đóng gói
+trang nguồn và mã Python; không huấn luyện, không chạy suy luận, không đọc đáp án
+Gold và không đưa trọng số vào ZIP:
+
+```sh
+python -m scripts.tv3.build_gold_input --docs-dir data/received-v2/test-inputs/processed/test --output artifacts/TV3_Gold30_Input.zip
+```
+
+Gói có `SOURCE_SHA256SUMS.json`, bao gồm cả `gold_inference.py` và `predict.py` trong
+repo. Notebook kiểm tra checksum rồi dùng cùng hàm sinh với CLI; không còn phụ
+thuộc vào một bản `gold_inference.py` riêng ngoài Git. Giữ SHA-256 ZIP được lệnh
+trên in ra cùng biên nhận bàn giao. Gói cũ thiếu manifest nguồn cần được dựng lại.
+
+Mở [notebook Kaggle](TV3_Gold30_Kaggle.ipynb) cùng gói riêng TV3_Gold30_Input.zip và một checkpoint M0.zip, M1.zip, M2.zip, M3.zip hoặc M5.zip. Notebook kiểm tra SHA-256 của mã và dữ liệu trong gói riêng. Mỗi phiên chọn một giá trị MODEL. Ngoài M0, gắn thêm 30 EvidenceBundleV1 theo đúng mã tài liệu đã đóng băng trong lead-k.jsonl (M1), textrank.jsonl (M2), M3b.jsonl (M3) hoặc oracle.jsonl (M5).
+
+Với M5, chạy lệnh sau khi đã nhận đủ nhãn chính thức và gói test-inputs của TV1 trong data/incoming.
+
+~~~sh
+python -m scripts.tv3.export_oracle data/gold-test-30.zip
+~~~
+
+Công cụ kiểm tra nhãn theo manifest đóng băng rồi xuất artifacts/tv3-final/gold/oracle.jsonl. Giữ cả bản lỗi khi bàn giao cho TV4. Chuyển bằng chứng, bản nháp M3 và cấu hình sinh cho TV5 để tích hợp M4.
+
+M3 xuất đủ một file trong `drafts/` cho mỗi tài liệu: bản hợp lệ chứa `draft`, bản
+lỗi chứa `status`, `summary_draft=null`, `raw_text` và `format_error`. M4 dùng bản
+lỗi làm lần sinh đầu tiên, có tối đa một retry và vẫn tính mẫu thất bại trong mẫu
+số đánh giá. File thực sự bị thiếu hoặc bundle sai nguồn vẫn làm lượt chạy dừng.
+Khi chuyển checkpoint sang máy khác, sửa `model_name_or_path` trong
+`generation_tv3.json` thành thư mục checkpoint thực tế; thư mục kết quả không chứa
+trọng số. Giữ nguyên các thiết lập slots, `hybrid_v4` và decoding đã chọn.
+
+CLI `predict --split test` cũng hỗ trợ checkpoint dùng slots với manifest chính
+thức đã đóng băng. Ngoại lệ này chỉ áp dụng khi dự đoán; `--pilot` tiếp tục cấm tập
+test, và training không được dùng ngoại lệ này để vượt cổng duyệt nhãn.
+
+Xem [trạng thái sửa lỗi và phụ thuộc TV2](MERGE_READINESS.md).
 
 ## Giao diện và giới hạn
 
@@ -129,7 +157,7 @@ Nếu sinh lỗi, CLI trả exit code 1 và lưu `summary_draft.json.error.json`
 `generation_error.json`. Kết quả số liệu bị verifier từ chối vẫn đi theo luồng retry/reject
 cũ; `--strict-verified` trả exit code 2 khi cuối cùng REJECTED.
 
-## Kiểm thử và bước sau
+## Kiểm thử
 
 ```powershell
 python -m pytest tests/generator tests/test_pipeline.py tests/test_contracts.py tests/test_annotation_pipeline.py
@@ -140,19 +168,3 @@ Test dùng fixture synthetic hiện có của nhóm, kiểm tra cả exporter th
 Test checkpoint mBART nhỏ tự tạo thực hiện load/generate offline, không đo chất lượng
 tóm tắt. Test retry dùng đầu ra kiểm soát để kiểm tra luồng feedback. CI cài extra TV3
 và chạy test nhưng không tải trọng số từ Hub hoặc huấn luyện đầy đủ.
-
-Còn lại cho mốc TV3 hoàn chỉnh: nhãn đã duyệt trên corpus thật; fine-tune/resume;
-chọn checkpoint bằng validation; ROUGE/BERTScore và factuality qua TV4; ablation và
-model card dựa trên kết quả thực. Chưa có kết luận chất lượng BARTpho trên 24 báo cáo.
-
-### Kết quả xác minh ngày 09-12-2026
-
-- Windows, Python 3.13.1, PyTorch 2.11.0+cpu, Transformers 4.57.6.
-- Toàn repo: **259 test và 16 subtest pass**, không skip; gồm 20 test TV3 mới.
-- Ruff lint toàn phạm vi CI, format schema/pipeline/generator, mypy 61 file nguồn
-  và `pip check` pass. Demo pipeline mặc định trả `VERIFIED`.
-- Tokenizer `BartphoTokenizer` thật dùng 509/1024 token cho golden sample, giữ đủ
-  ba câu và hai fact. Chỉ tải tokenizer, không tải trọng số BARTpho.
-- Checkpoint mBART nhỏ tự tạo đã load và generate thật offline. Đầu ra random sai
-  format bị từ chối; đây là kiểm tra cơ chế, không phải kết quả chất lượng mô hình.
-- Báo cáo pytest và tokenizer giữ cục bộ ở `artifacts/tv3-checks/`, ngoài Git.

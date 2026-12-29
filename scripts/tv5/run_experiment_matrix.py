@@ -32,6 +32,7 @@ from src.evaluation import (
     verify_frozen_test,
 )
 from src.evaluation.metrics import REQUIRED_SECTIONS
+from src.models.generator import GenerationError
 from src.pipeline import PipelineConfig, run_pipeline
 from src.pipeline.runner import build_golden_demo_document
 from src.verifier import OverallStatus, VerificationStatus, VerifiedSummaryV1
@@ -170,7 +171,7 @@ def _extract_draft_payload(raw_entry: dict[str, Any]) -> dict[str, Any]:
     """Accept either a bare SummaryDraftV1 dict or a wrapper with ``draft``/``summary`` key."""
     if all(sec in raw_entry for sec in REQUIRED_SECTIONS):
         return raw_entry
-    for key in ("draft", "summary", "initial_draft"):
+    for key in ("draft", "summary", "initial_draft", "summary_draft"):
         nested = raw_entry.get(key)
         if isinstance(nested, dict) and all(sec in nested for sec in REQUIRED_SECTIONS):
             return nested
@@ -192,24 +193,38 @@ def evaluate_experiment_spec(
     per_doc_outputs: list[dict[str, Any]] = []
     verified_objs: list[VerifiedSummaryV1] = []
     bundle_contracts: list[EvidenceBundleV1Contract] = []
+    verified_bundle_contracts: list[EvidenceBundleV1Contract] = []
     pred_summaries: list[dict[str, Any]] = []
     ref_texts: list[str] = []
     latencies: list[float] = []
     retry_used_docs = 0
     retry_recovered_docs = 0
+    generation_error_docs = 0
 
     for doc, gold in zip(docs, gold_samples, strict=True):
         doc_id = str(doc["document_id"])
         ref_period = _infer_reference_period(doc, gold)
         pre_bundle = bundles_map.get(doc_id)
         pre_draft_raw = drafts_map.get(doc_id)
-        pre_draft = _extract_draft_payload(pre_draft_raw) if pre_draft_raw is not None else None
+        pre_error = (
+            pre_draft_raw
+            if pre_draft_raw is not None
+            and pre_draft_raw.get("status") in {"INVALID_FORMAT", "GENERATION_ERROR"}
+            and pre_draft_raw.get("summary_draft") is None
+            and pre_draft_raw.get("draft") is None
+            else None
+        )
+        pre_draft = (
+            _extract_draft_payload(pre_draft_raw)
+            if pre_draft_raw is not None and pre_error is None
+            else None
+        )
 
         if spec.bundles_dir and pre_bundle is None:
             raise FileNotFoundError(
                 f"Config {spec.name!r}: missing precomputed bundle for {doc_id}"
             )
-        if spec.initial_drafts_dir and pre_draft is None:
+        if spec.initial_drafts_dir and pre_draft_raw is None:
             raise FileNotFoundError(
                 f"Config {spec.name!r}: missing precomputed initial draft for {doc_id}"
             )
@@ -234,12 +249,43 @@ def evaluate_experiment_spec(
         )
 
         started = time.perf_counter()
-        res = run_pipeline(
-            doc,
-            config=cfg,
-            evidence_bundle=pre_bundle,
-            initial_draft=pre_draft,
-        )
+        try:
+            res = run_pipeline(
+                doc,
+                config=cfg,
+                evidence_bundle=pre_bundle,
+                initial_draft=pre_draft,
+                initial_generation_error=pre_error,
+            )
+        except GenerationError as exc:
+            elapsed = time.perf_counter() - started
+            latencies.append(elapsed)
+            failed_bundle = exc.details.get("evidence_bundle")
+            if failed_bundle is None:
+                # Invalid checkpoint/configuration is a run error, not a generated sample.
+                raise
+            bundle_contracts.append(EvidenceBundleV1Contract.model_validate(failed_bundle))
+            pred_summaries.append({})
+            ref_texts.append(_gold_summary_text(gold))
+            generation_error_docs += 1
+            retries = int(exc.details.get("retries_used", 0))
+            retry_used_docs += int(retries > 0)
+            per_doc_outputs.append(
+                {
+                    "document_id": doc_id,
+                    "sample_key": gold.get("sample_key"),
+                    "overall_status": "REJECTED",
+                    "generation_status": exc.details.get("status", "GENERATION_ERROR"),
+                    "retries_used": retries,
+                    "latency_sec": round(elapsed, 4),
+                    "claims_checked": 0,
+                    "evidence_bundle": failed_bundle,
+                    "verified_summary": None,
+                    "generation_error": exc.to_dict(),
+                    "initial_generation_error": pre_error,
+                }
+            )
+            continue
         elapsed = time.perf_counter() - started
         latencies.append(elapsed)
 
@@ -252,6 +298,7 @@ def evaluate_experiment_spec(
         bundle_contract = EvidenceBundleV1Contract.model_validate(res.evidence_bundle)
         verified_objs.append(verified_obj)
         bundle_contracts.append(bundle_contract)
+        verified_bundle_contracts.append(bundle_contract)
         pred_summaries.append(res.verified_summary["summary"])
         ref_texts.append(_gold_summary_text(gold))
 
@@ -268,6 +315,7 @@ def evaluate_experiment_spec(
                 "audit": res.audit,
                 "evidence_bundle": res.evidence_bundle,
                 "verified_summary": res.verified_summary,
+                "initial_generation_error": pre_error,
             }
         )
 
@@ -281,12 +329,14 @@ def evaluate_experiment_spec(
         for c in v.claim_results
         if c.status == VerificationStatus.UNSUPPORTED
     )
-    rejected_docs = sum(1 for v in verified_objs if v.overall_status == OverallStatus.REJECTED)
-    n_docs = len(verified_objs)
+    rejected_docs = generation_error_docs + sum(
+        1 for v in verified_objs if v.overall_status == OverallStatus.REJECTED
+    )
+    n_docs = len(docs)
 
     gen_metrics = evaluate_generator(pred_summaries, ref_texts)
     probe1 = evaluate_information_bottleneck(bundle_contracts, gold_samples, source_records=docs)
-    probe2 = attribute_verification_errors(verified_objs, bundle_contracts)
+    probe2 = attribute_verification_errors(verified_objs, verified_bundle_contracts)
     error_breakdown = analyze_error_breakdown(verified_objs)
 
     ablation_entry = {
@@ -305,6 +355,7 @@ def evaluate_experiment_spec(
         "avg_latency_sec": round(sum(latencies) / n_docs, 4) if n_docs else 0.0,
         "retry_used_docs": retry_used_docs,
         "retry_recovered_docs": retry_recovered_docs,
+        "generation_error_docs": generation_error_docs,
         "total_claims": total_claims,
         "probe1": probe1,
         "probe2": {

@@ -22,7 +22,7 @@ from scripts.annotation.validate_annotations import (
 )
 from src.data.manifest import read_json, write_json
 from src.models.extractor.baselines import score_baseline
-from src.models.extractor.evidence import build_evidence_bundle
+from src.models.extractor.evidence import build_evidence_bundle, canonical_source_facts
 from src.models.extractor.selection import select_sentences
 from src.models.extractor.training_data import load_training_data
 
@@ -134,7 +134,7 @@ def export_model_datasets(
             tokens_used=base_tokens,
             include_page_table_facts=True,
         )
-        baseline_bundle["facts"] = gold_bundle["facts"]
+        baseline_bundle["facts"] = canonical_source_facts(source_rec)
 
         tv3_splits[split].append(
             {

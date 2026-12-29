@@ -35,8 +35,8 @@ jobs:
 
       - name: Ruff lint & format check
         run: |
-          ruff check schemas src/pipeline src/data src/preprocess src/models/extractor src/models/generator src/verifier src/evaluation tests
-          ruff format --check schemas src/pipeline src/models/generator
+          ruff check schemas src/pipeline src/data src/preprocess src/models/extractor src/models/generator src/verifier src/evaluation scripts/tv3 scripts/tv5 tests
+          ruff format --check schemas src/pipeline src/models/generator scripts/tv3 scripts/tv5
 
       - name: Mypy type check
         run: |

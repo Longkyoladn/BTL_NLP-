@@ -31,7 +31,88 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--config", type=Path, default=Path("configs/generator/baseline.json"))
         if name == "prepare":
             command.add_argument("--evidence", choices=["gold", "baseline"], default="gold")
+    from .training_data import EXPERIMENTS
+
+    for name in ("audit", "train", "predict"):
+        command = commands.add_parser(name)
+        command.add_argument("--manifest", type=Path, required=True)
+        command.add_argument(
+            "--config", type=Path, default=Path("configs/generator/train_kaggle.json")
+        )
+        command.add_argument("--output", type=Path, required=True)
+        command.add_argument("--experiment", choices=EXPERIMENTS, default="M3")
+        command.add_argument("--development", action="store_true")
+        command.add_argument("--pilot", action="store_true")
+        if name == "audit":
+            command.add_argument("--train-only", action="store_true")
+            command.add_argument("--all-experiments", action="store_true")
+        if name == "train":
+            command.add_argument("--precision", choices=["fp32", "fp16", "bf16"])
+            command.add_argument("--resume", nargs="?", const="last")
+        if name == "predict":
+            command.add_argument("--split", choices=["validation", "test"], default="validation")
+            command.add_argument("--checkpoint", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.command in {"audit", "train", "predict"}:
+        from .train import TrainConfig, train_command
+        from .training_data import audit_manifest
+
+        try:
+            if args.output.resolve() in {args.manifest.resolve(), args.config.resolve()}:
+                parser.error("Output must differ from manifest and config")
+            if args.command == "train":
+                payload = train_command(
+                    args.manifest,
+                    args.config,
+                    args.output,
+                    args.experiment,
+                    precision=args.precision,
+                    resume=args.resume,
+                    development=args.development,
+                    pilot=args.pilot,
+                )
+            else:
+                cfg = TrainConfig.model_validate_json(args.config.read_text("utf-8")).generator
+                if args.command == "audit":
+                    payload = audit_manifest(
+                        args.manifest,
+                        load_tokenizer(cfg),
+                        cfg,
+                        include_test=not (args.train_only or args.pilot),
+                        experiments=EXPERIMENTS if args.all_experiments else (args.experiment,),
+                        development=args.development,
+                        pilot=args.pilot,
+                    )
+                    _write_json(args.output, payload)
+                    print(json.dumps(payload, ensure_ascii=False))
+                    return 0 if payload["ready"] else 2
+                from .predict import predict_manifest
+
+                cfg = GeneratorConfig.model_validate(
+                    {
+                        **cfg.model_dump(),
+                        "model_name_or_path": str(args.checkpoint),
+                        "revision": None,
+                        "local_files_only": True,
+                    }
+                )
+                payload = predict_manifest(
+                    args.manifest,
+                    cfg,
+                    args.output,
+                    args.experiment,
+                    split=args.split,
+                    development=args.development,
+                    pilot=args.pilot,
+                )
+            print(json.dumps(payload, ensure_ascii=False))
+            return 0
+        except (ValueError, RuntimeError, OSError, ImportError) as exc:
+            print(
+                json.dumps({"status": "ERROR", "error": str(exc)}, ensure_ascii=False),
+                file=sys.stderr,
+            )
+            return 1
     protected = {args.input.resolve(), args.config.resolve()}
     if args.output.resolve() in protected:
         parser.error("Output must differ from input and config")

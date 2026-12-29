@@ -156,3 +156,80 @@ def test_tv5_runner_m4_exact_replay_with_precomputed_bundle_and_draft(tmp_path: 
     assert m4_metrics["rejection_rate"] == 0.0
     assert m4_metrics["retry_used_docs"] == 1
     assert m4_metrics["retry_recovered_docs"] == 1
+
+
+@pytest.mark.parametrize("retries,retry_fails", [(0, False), (1, False), (1, True)])
+def test_invalid_m3_draft_is_retained_and_m4_retry_keeps_the_full_denominator(
+    tmp_path: Path, monkeypatch, retries, retry_fails
+):
+    from src.models.generator.gold_inference import write_m4_handoff
+
+    _, _, _, doc, gold = _make_sample_pair(tmp_path)
+    second_id = "sha256:" + "1" * 64
+    second_doc = json.loads(json.dumps(doc).replace(doc["document_id"], second_id))
+    second_gold = json.loads(json.dumps(gold).replace(doc["document_id"], second_id))
+    docs, golds = [doc, second_doc], [gold, second_gold]
+    bundles = {}
+    for source in docs:
+        method, scores = score_baseline("lead-k", source["sentences"], neighbors=8)
+        bundles[source["document_id"]] = extract_ranked(
+            source,
+            scores,
+            method=method,
+            top_k=4,
+            token_budget=300,
+            counter=None,
+            include_page_table_facts=True,
+            fact_policy="raw",
+        )
+    results = [
+        {
+            "document_id": doc["document_id"],
+            "status": "INVALID_FORMAT",
+            "summary_draft": None,
+            "raw_text": "Original invalid M3 output",
+            "format_error": "Missing markers",
+        },
+        {
+            "document_id": second_id,
+            "status": "VALID_DRAFT",
+            "summary_draft": default_mock_generator(bundles[second_id]),
+        },
+    ]
+    handoff = tmp_path / "handoff"
+    write_m4_handoff(results, bundles, handoff)
+    if retry_fails:
+        monkeypatch.setattr("src.pipeline.runner.default_mock_generator", lambda *_: {})
+    spec = ExperimentRunSpec(
+        name="replay",
+        fact_policy="raw",
+        max_retries=retries,
+        bundles_dir=str(handoff / "bundles"),
+        initial_drafts_dir=str(handoff / "drafts"),
+    )
+    summary = run_experiment_matrix([spec], docs, golds, tmp_path / "results")
+    metrics = summary["ablation_metrics"]["replay"]
+    recovered = retries == 1 and not retry_fails
+    assert metrics["rejection_rate"] == (0 if recovered else 0.5)
+    assert metrics["format_compliance_rate"] == (1 if recovered else 0.5)
+    assert metrics["verified_rate"] == (1 if recovered else 0.5)
+    assert metrics["generation_error_docs"] == (0 if recovered else 1)
+    assert metrics["retry_recovered_docs"] == int(recovered)
+    assert metrics["retry_used_docs"] == retries
+    outputs = json.loads((tmp_path / "results/replay/predictions.json").read_text("utf-8"))
+    assert len(outputs) == 2
+    assert outputs[0]["initial_generation_error"]["raw_text"] == "Original invalid M3 output"
+    assert outputs[1]["overall_status"] == "VERIFIED"
+
+
+def test_missing_m3_draft_still_fails_closed(tmp_path: Path):
+    _, _, _, doc, gold = _make_sample_pair(tmp_path)
+    drafts = tmp_path / "drafts"
+    drafts.mkdir()
+    with pytest.raises(FileNotFoundError, match="missing precomputed initial draft"):
+        run_experiment_matrix(
+            [ExperimentRunSpec(name="missing", initial_drafts_dir=str(drafts))],
+            [doc],
+            [gold],
+            tmp_path / "results",
+        )

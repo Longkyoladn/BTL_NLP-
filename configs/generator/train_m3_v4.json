@@ -1,0 +1,32 @@
+{
+  "generator": {
+    "model_name_or_path": "M3/best_model",
+    "revision": "36eee8b4d648dd99da56462edcda3c5c97f7f3de",
+    "device": "cuda",
+    "max_input_tokens": 1024,
+    "max_new_tokens": 640,
+    "num_beams": 4,
+    "no_repeat_ngram_size": 0,
+    "use_fact_slots": true,
+    "repetition_penalty": 1.03,
+    "use_year_slots": true,
+    "hybrid_v4": true,
+    "local_files_only": true
+  },
+  "epochs": 2,
+  "batch_size": 1,
+  "gradient_accumulation_steps": 8,
+  "learning_rate": 5e-06,
+  "weight_decay": 0.01,
+  "max_grad_norm": 1.0,
+  "precision": "fp16",
+  "gradient_checkpointing": true,
+  "seed": 42,
+  "save_every_steps": 10000,
+  "scheduler": "linear",
+  "warmup_ratio": 0.05,
+  "early_stopping_patience": 2,
+  "preview_samples": 0,
+  "warm_start_slots": true,
+  "slot_loss_weight": 2.0
+}
