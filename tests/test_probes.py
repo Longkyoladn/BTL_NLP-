@@ -387,6 +387,67 @@ def test_probe4_perturbation_and_faithfulness_including_vn_format_and_sign_check
     assert res_sign_fail["passed_threshold"] is False
 
 
+def test_probe4_faithfulness_converts_currency_units_vnd_to_billion() -> None:
+    bundle = EvidenceBundleV1Contract(
+        document_id="doc_vnd",
+        status="OK",
+        method="bilstm",
+        tokens_used=40,
+        sentences=[
+            EvidenceSentenceV1(
+                document_id="doc_vnd",
+                sentence_id="s1",
+                page=1,
+                text="Doanh thu thuần đạt 2.117,49 tỷ đồng.",
+                salience_score=0.9,
+                source_order=0,
+            ),
+            EvidenceSentenceV1(
+                document_id="doc_vnd",
+                sentence_id="s2",
+                page=2,
+                text="Dòng tiền kinh doanh đạt -461,21 tỷ đồng.",
+                salience_score=0.8,
+                source_order=1,
+            ),
+        ],
+        facts=[
+            {
+                "fact_id": "f1",
+                "metric": "revenue",
+                "value": "2117494600817",
+                "unit": "VND",
+                "period": "2021-FY",
+            },
+            {
+                "fact_id": "f2",
+                "metric": "cfo",
+                "value": "-461205911648",
+                "unit": "VND",
+                "period": "2021-FY",
+            },
+        ],
+    )
+    _, specs = build_perturbed_bundles([bundle])
+    # revenue doubled -> 4234.99 tỷ đồng; cfo sign-flipped -> 461.21 tỷ đồng
+    faithful_billion = _make_summary(
+        biz="Doanh thu thuần đạt 4.234,99 tỷ đồng.",
+        rsk="Dòng tiền kinh doanh đạt 461,21 tỷ đồng.",
+    )
+    res_pass = evaluate_perturbation_faithfulness([faithful_billion], specs, threshold=0.85)
+    assert res_pass["evidence_faithfulness_rate"] == 1.0
+    assert res_pass["passed_threshold"] is True
+
+    # Wrong unit magnitude (triệu đồng instead of tỷ đồng) must fail
+    wrong_unit = _make_summary(
+        biz="Doanh thu thuần đạt 4.234,99 triệu đồng.",
+        rsk="Dòng tiền kinh doanh đạt 461,21 tỷ đồng.",
+    )
+    res_unit_fail = evaluate_perturbation_faithfulness([wrong_unit], specs, threshold=0.85)
+    assert res_unit_fail["evidence_faithfulness_rate"] == 0.0
+    assert res_unit_fail["passed_threshold"] is False
+
+
 def test_probe4_preserves_canonical_decimal_and_sentence_number_boundaries() -> None:
     bundle = EvidenceBundleV1Contract(
         document_id="doc_dec",

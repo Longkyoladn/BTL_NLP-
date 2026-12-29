@@ -157,6 +157,21 @@ def _extract_signed_numbers(text: str) -> list[tuple[Decimal, str]]:
     return results
 
 
+def _extract_signed_numbers_with_units(text: str) -> list[tuple[Decimal, UnitType | None]]:
+    """Extract (signed_decimal, trailing_unit) pairs without crossing sentence boundaries."""
+    results: list[tuple[Decimal, UnitType | None]] = []
+    for match in _SIGNED_NUMBER_RE.finditer(text):
+        num_str = match.group("num")
+        parsed = parse_vietnamese_number(num_str)
+        if parsed is None:
+            continue
+        is_neg = bool(match.group("neg_word") or match.group("paren") or match.group("sign") == "-")
+        val = -abs(parsed) if is_neg else abs(parsed)
+        trailing = re.split(r"[.;!\n]", text[match.end() : match.end() + 30], maxsplit=1)[0]
+        results.append((val, parse_unit(trailing)))
+    return results
+
+
 def _format_vietnamese_variants(value: Decimal) -> list[str]:
     """Build canonical and Vietnamese formatted representations of a Decimal for text replacement."""
     abs_val = abs(value)
@@ -739,18 +754,30 @@ def evaluate_perturbation_faithfulness(
         if not changes:
             continue
 
-        extracted_numbers = _extract_signed_numbers(full_text)
+        extracted_numbers = _extract_signed_numbers_with_units(full_text)
         all_updated = True
         for ch in changes:
             target_val = _parse_fact_decimal(ch["perturbed_value"])
             if target_val is None:
                 all_updated = False
                 break
+            target_unit = _parse_fact_unit(ch)
             matched = False
-            for found_val, _ in extracted_numbers:
+            for found_val, found_unit in extracted_numbers:
                 if (found_val < 0) != (target_val < 0) and not (found_val == 0 and target_val == 0):
                     continue
-                if found_val == target_val or abs(found_val - target_val) <= Decimal("0.01"):
+                if target_unit is not None and found_unit is not None:
+                    if values_match(
+                        target_val,
+                        target_unit,
+                        found_val,
+                        found_unit,
+                        tolerance_ratio=Decimal("0.005"),
+                        abs_tolerance=Decimal("0.01"),
+                    ):
+                        matched = True
+                        break
+                elif found_val == target_val or abs(found_val - target_val) <= Decimal("0.01"):
                     matched = True
                     break
             if not matched:
