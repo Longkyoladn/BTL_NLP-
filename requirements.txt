@@ -1,0 +1,22 @@
+# Core runtime & schema contracts (TV1-TV5)
+pydantic>=2.0,<3.0
+
+# TV1 - PDF/table preprocessing
+pdfplumber>=0.11,<0.12
+
+# TV2 & TV3 - BiLSTM-Attention Extractor & BARTpho Generator
+# Note: On Google Colab GPU, CUDA-enabled torch is preinstalled and satisfies torch>=2.3,<3.0.
+torch>=2.3,<3.0
+transformers>=4.40,<5.0
+sentencepiece>=0.2,<1.0
+safetensors>=0.4,<1.0
+accelerate>=0.30
+protobuf>=4.25
+
+# TV4 & TV5 - Evaluation (real Vietnamese BERTScore) & Experiment utilities
+bert-score>=0.3.13
+pandas>=2.1
+tqdm>=4.66
+
+# Colab / Google Drive checkpoint download helper
+gdown>=5.2
