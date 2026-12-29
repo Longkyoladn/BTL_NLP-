@@ -18,6 +18,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, Literal, Optional
 
+from pydantic import ValidationError
+
 from schemas.contracts import (
     SCHEMA_VERSION,
     DocumentRecordV1Contract,
@@ -394,11 +396,20 @@ def run_pipeline(
     *,
     evidence_bundle: Optional[dict[str, Any]] = None,
     initial_draft: Optional[dict[str, Any]] = None,
+    initial_generation_error: Optional[dict[str, Any]] = None,
 ) -> PipelineResult:
     """Execute DocumentRecordV1 -> EvidenceBundleV1 -> SummaryDraftV1 -> VerifiedSummaryV1."""
     from src.models.generator import BartphoGenerator, GenerationError, GeneratorConfig
 
     cfg = config or PipelineConfig()
+    if initial_draft is not None and initial_generation_error is not None:
+        raise ValueError("Provide either an initial draft or its generation failure")
+    if initial_generation_error is not None and (
+        initial_generation_error.get("status") not in {"INVALID_FORMAT", "GENERATION_ERROR"}
+        or initial_generation_error.get("document_id", document.get("document_id"))
+        != document.get("document_id")
+    ):
+        raise ValueError("Initial generation failure status/document_id is invalid")
     gen_fn: GeneratorFn
     if generator is not None:
         gen_fn = generator
@@ -448,12 +459,53 @@ def run_pipeline(
         replay_hashes["evidence_bundle_hash"] = digest(bundle)
     if draft_input is not None:
         replay_hashes["initial_draft_hash"] = digest(draft_input)
+    if initial_generation_error is not None:
+        replay_hashes["initial_generation_error_hash"] = digest(initial_generation_error)
 
     for attempt in range(cfg.max_retries + 1):
-        if attempt == 0 and draft_input is not None:
-            draft_dict = draft_input
-        else:
-            draft_dict = gen_fn(copy.deepcopy(bundle), feedback)
+        generation_error: Optional[GenerationError] = None
+        try:
+            if attempt == 0 and initial_generation_error is not None:
+                raise GenerationError(
+                    str(
+                        initial_generation_error.get(
+                            "format_error", "Initial draft generation failed"
+                        )
+                    ),
+                    details=copy.deepcopy(initial_generation_error),
+                )
+            if attempt == 0 and draft_input is not None:
+                draft_dict = draft_input
+            else:
+                draft_dict = gen_fn(copy.deepcopy(bundle), feedback)
+            SummaryDraftV1Contract.model_validate(draft_dict)
+        except GenerationError as exc:
+            generation_error = exc
+        except ValidationError as exc:
+            generation_error = GenerationError(
+                "Generated draft does not satisfy SummaryDraftV1",
+                details={
+                    "status": "INVALID_FORMAT",
+                    "format_error": str(exc),
+                    "raw_draft": draft_dict,
+                },
+            )
+        if generation_error is not None:
+            status = str(generation_error.details.get("status", "GENERATION_ERROR"))
+            warnings.append(f"GENERATOR_{status}_ATTEMPT_{attempt}")
+            if attempt >= cfg.max_retries:
+                raise GenerationError(
+                    str(generation_error),
+                    details={
+                        **generation_error.details,
+                        "retries_used": retries_used,
+                        "evidence_bundle": bundle,
+                        "warnings": warnings,
+                    },
+                ) from generation_error
+            retries_used += 1
+            feedback = [{"status": status, "reason": str(generation_error)[:512]}]
+            continue
         verified_dict = _run_verifier(draft_dict, fact_dicts, cfg)
         if verified_dict.get("overall_status") == "VERIFIED":
             break

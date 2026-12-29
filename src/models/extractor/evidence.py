@@ -1,10 +1,12 @@
 """Build EvidenceBundleV1 compatible with TV2 unit tests and shared V1 contracts."""
 
+import re
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from schemas.contracts import (
     FactItemV1,
+    ReportScope,
     UnitTypeV1,
     normalize_period_v1,
     normalize_report_scope,
@@ -29,6 +31,9 @@ _METRIC_SECTIONS: dict[str, str] = {
     "equity": "balance_sheet",
     "inventory": "balance_sheet",
     "receivables": "balance_sheet",
+    "receivables_short": "balance_sheet",
+    "receivables_long": "balance_sheet",
+    "total_debt": "balance_sheet",
     "financial_debt": "balance_sheet",
     "short_term_debt": "balance_sheet",
     "long_term_debt": "balance_sheet",
@@ -55,6 +60,9 @@ _METRIC_PRIORITY: dict[str, int] = {
             "inventory",
             "inventory_yoy",
             "receivables",
+            "total_debt",
+            "receivables_short",
+            "receivables_long",
             "financial_debt",
             "short_term_debt",
             "long_term_debt",
@@ -62,6 +70,255 @@ _METRIC_PRIORITY: dict[str, int] = {
         )
     )
 }
+
+
+def _balance_metric(label: str, metric: str) -> str:
+    """Only aggregate balance-sheet rows are eligible for these metrics."""
+    label = re.sub(r"^(?:[ivxlcdm]+|\d+)[.)]\s*-?\s*", "", label).strip()
+    label = " ".join(label.split())
+    if re.fullmatch(r"tong (?:cac |khoan |cac khoan )?phai thu", label):
+        return "receivables"
+    if re.fullmatch(r"tong (?:no )?vay(?: va no thue tai chinh)?", label):
+        return "total_debt"
+    for term, suffix in (("ngan han", "short"), ("dai han", "long")):
+        if re.fullmatch(rf"(?:cac khoan |khoan )?phai thu {term}", label):
+            return f"receivables_{suffix}"
+        if re.fullmatch(
+            rf"vay(?: va no(?: thue tai chinh)?|, trai phieu phat hanh va no thue tai chinh)? {term}",
+            label,
+        ):
+            return f"{suffix}_term_debt"
+    return "" if metric in {"receivables", "financial_debt", "short_term_debt", "long_term_debt"} else metric
+
+
+_UNIT_DECLARATION = re.compile(r"\bdon vi(?: tinh)?[ \t]*:[ \t]*([^\r\n]*)")
+
+
+def _continued_balance_units(document: JsonObject) -> dict[int, list[str]]:
+    """Carry an explicit VND declaration across adjacent continued balance-sheet pages."""
+    from src.preprocess.financial_tables import folded
+
+    period_end = str(document.get("period_end", ""))
+    year = period_end[:4]
+    if not re.fullmatch(r"20\d{2}-12-31", period_end):
+        return {}
+    anchors: dict[int, list[str]] = {}
+    previous_page = -1
+    chain: list[str] = []
+    for page in sorted(document.get("pages") or [], key=lambda p: p["page"]):
+        number = page["page"]
+        page_tables = [t for t in document["tables"] if t["page"] == number]
+        head = re.split(r"<table\b", page["text"], maxsplit=1, flags=re.I)[0]
+        folded_head = folded(head)
+        sentences = [
+            s for s in document["sentences"]
+            if s["page"] == number and s["text"] in head
+        ]
+        title = next((
+            s for s in sentences
+            if re.fullmatch(r"bang can doi ke toan hop nhat(?:\s*\(tiep theo\))?", folded(s["text"]).strip())
+        ), None)
+        if (
+            len(page_tables) != 1
+            or page_tables[0]["section_type"] != "balance_sheet"
+            or not title
+            or not re.search(rf"31 thang 12 nam {year}\b", folded_head)
+            or [folded(h) for h in page_tables[0].get("headers", [])[-2:]] != ["so cuoi nam", "so dau nam"]
+        ):
+            chain = []
+            continue
+        table = page_tables[0]
+        if (
+            table.get("currency") not in (None, "VND")
+            or table.get("unit_raw") not in (None, "", "VND")
+            or any(unit.strip() != "vnd" for unit in _UNIT_DECLARATION.findall(folded_head))
+            or any(
+                c.get("normalized_unit") not in (None, "VND")
+                or c.get("scale_factor") not in (None, "1", 1)
+                for c in table["cells"] if c.get("period")
+            )
+        ):
+            chain = []
+            continue
+        explicit = next((
+            s for s in sentences
+            if re.fullmatch(r"don vi tinh:\s*vnd", folded(s["text"]).strip())
+        ), None)
+        # Do not inherit through a new statement, conflicting declaration or page gap.
+        if explicit and not re.search(r"\b(?:usd|eur)\b", folded_head):
+            chain = [explicit["sentence_id"]]
+        elif (
+            number == previous_page + 1 and chain
+            and "(tiep theo)" in folded(title["text"])
+            and not re.search(r"don vi|\b(?:vnd|usd|eur)\b", folded_head)
+            and all(not c.get("raw_unit") for c in table["cells"] if c.get("period"))
+        ):
+            chain = [*chain, title["sentence_id"]]
+            anchors[number] = chain
+        else:
+            chain = []
+        previous_page = number
+    return anchors
+
+
+def _source_table_view(document: JsonObject, scope: ReportScope) -> JsonObject:
+    """Repair source-backed split labels and explicit units without mutating TV1."""
+    from src.preprocess.financial_tables import folded
+    from src.preprocess.number_normalizer import normalize_number
+
+    continued_units = _continued_balance_units(document) if scope == ReportScope.CONSOLIDATED else {}
+    year = str(document.get("period_end", ""))[:4]
+    tables = []
+    for table in document["tables"]:
+        headers = [folded(h) for h in table.get("headers", [])]
+        rows = table.get("rows") or []
+        if table["section_type"] != "balance_sheet" or "ma so" not in headers or not rows:
+            tables.append(table)
+            continue
+        code_col = headers.index("ma so")
+        # A title cell can explicitly declare a unit for both year columns.
+        shared_vnd = any(re.fullmatch(r"don vi tinh:\s*vnd\s*so dau nam", h) for h in headers)
+        cells = []
+        for cell in table["cells"]:
+            col = cell["column_index"]
+            row_index = cell.get("row_index")
+            row = rows[row_index] if isinstance(row_index, int) and 0 <= row_index < len(rows) else []
+            if (
+                not len(headers) - 2 <= col < len(headers)
+                or not cell.get("period")
+                or len(row) != len(headers)
+                or row[col] != cell["raw_text"]
+            ):
+                cells.append(cell)
+                continue
+            updated = dict(cell)
+            if code_col == 2 and re.fullmatch(
+                r"[a-zivxlcdm0-9]+[.)]", folded(str(cell.get("row_label") or ""))
+            ):
+                label = folded(row[1]).strip()
+                code = row[code_col]
+                if (
+                    (code == "130" and _balance_metric(label, "") == "receivables_short")
+                    or (code == "210" and _balance_metric(label, "") == "receivables_long")
+                    or (code == "300" and label == "no phai tra")
+                    or (code == "400" and label == "von chu so huu")
+                    or (code == "140" and label == "hang ton kho")
+                    or (code == "270" and label.startswith(("tong tai san", "tong cong tai san")))
+                ):
+                    updated["row_label"] = row[1]
+            # Explicit OCR spelling variant in year headers; never estimate FX.
+            unit = None
+            if shared_vnd and not cell.get("raw_unit"):
+                unit = "VND"
+            elif table["page"] in continued_units and not cell.get("raw_unit"):
+                expected_year = year if col == len(headers) - 2 else str(int(year) - 1)
+                if normalize_period_v1(str(cell["period"])) == f"{expected_year}-FY":
+                    unit = "VND"
+                    updated["unit_evidence_ids"] = continued_units[table["page"]]
+            elif all(re.search(r"nghiin\s*vnd$", h) for h in headers[-2:]):
+                unit = "nghìn VND"
+            if unit:
+                normalized = normalize_number(cell["raw_text"], unit, "vi")
+                if normalized["normalized_value"] is not None:
+                    original = normalize_number(cell["raw_text"], cell.get("raw_unit"), "vi")
+                    if original["normalized_value"] != cell["normalized_value"]:
+                        raise ValueError("Fact value differs from normalized source cell")
+                    updated.update(normalized)
+            cells.append(updated)
+        tables.append({**table, "cells": cells})
+    return {**document, "tables": tables}
+
+
+def _cfo_from_source(document: JsonObject, scope: ReportScope) -> list[JsonObject]:
+    """Recover only explicitly year/unit-labelled OCR rows with sentence provenance."""
+    from src.preprocess.financial_tables import folded
+    from src.preprocess.number_normalizer import normalize_number
+    from src.preprocess.text_reader import TableParser
+
+    label = r"luu chuyen tien thuan (?:\(su dung vao\)\s*)?tu (?:\(su dung vao\)\s*)?hoat dong kinh doanh"
+    year = str(document.get("period_end", ""))[:4]
+    if not year.isdigit():
+        return []
+    candidates: dict[str, list[JsonObject]] = {}
+    for page in document.get("pages") or []:
+        if not re.search(label, folded(page["text"])):
+            continue
+        sentences = [s for s in document["sentences"] if s["page"] == page["page"]]
+        page_tables = list(re.finditer(r"<table\b[^>]*>.*?</table>", page["text"], re.I | re.S))
+        for match in page_tables:
+            html = match.group()
+            if not re.search(label, folded(html)):
+                continue
+            parser = TableParser()
+            parser.feed(html)
+            if parser.invalid_spans:
+                continue
+            source_rows: list[tuple[list[str], str]] = []
+            for sentence in sentences:
+                if sentence["text"] and sentence["text"] in html:
+                    fragment = TableParser()
+                    fragment.feed(sentence["text"])
+                    source_rows.extend((row, sentence["sentence_id"]) for row in fragment.rows)
+            for row, header_spans in zip(parser.rows[:3], parser.spans[:3], strict=True):
+                years = [
+                    re.fullmatch(r"(?:nam\s*)?(20\d{2})\s*vnd", folded(c).strip())
+                    for c in row[-2:]
+                ]
+                header_refs: list[str] = []
+                if len(years) == 2 and all(years):
+                    periods = [m.group(1) for m in years if m]
+                    if set(periods) != {year, str(int(year) - 1)}:
+                        continue
+                elif (
+                    scope == ReportScope.CONSOLIDATED and len(page_tables) == 1
+                    and len(row) >= 4 and header_spans[-2:] == [(1, 1), (1, 1)]
+                    and folded(row[-2]).strip() == "nam nay"
+                    and re.fullmatch(r"nam truoc(?:\s*\([^)]*\))?", folded(row[-1]).strip())
+                ):
+                    head = page["text"][:match.start()]
+                    folded_head = folded(head)
+                    head_sentences = [s for s in sentences if s["text"] in head]
+                    unit = next((s for s in head_sentences if re.fullmatch(r"(?:don vi tinh:\s*)?vnd", folded(s["text"]).strip())), None)
+                    date = next((s for s in head_sentences if re.search(rf"nam tai chinh ket thuc ngay 31 thang 12 nam {year}\b", folded(s["text"]))), None)
+                    if (
+                        unit is None or date is None
+                        or document.get("period_end") != f"{year}-12-31"
+                        or re.search(r"\b(?:usd|eur)\b", folded_head)
+                        or any(declaration.strip() != "vnd" for declaration in _UNIT_DECLARATION.findall(folded_head))
+                        or not re.search(r"bao cao luu chuyen tien te hop nhat", folded_head)
+                    ):
+                        continue
+                    periods = [year, str(int(year) - 1)]
+                    header_refs = [unit["sentence_id"], date["sentence_id"]]
+                else:
+                    continue
+                header = next((sid for source_row, sid in source_rows if source_row == row), None)
+                if header is None:
+                    continue
+                for data, spans in zip(parser.rows, parser.spans, strict=True):
+                    if (len(data) < 4 or "20" not in data[:2]
+                        or (header_refs and (len(data) != len(row) or spans[-2:] != [(1, 1), (1, 1)]))
+                        or not any(re.fullmatch(label, folded(c).strip()) for c in data[:2])):
+                        continue
+                    anchor = next((sid for source_row, sid in source_rows if source_row == data), None)
+                    if anchor is None:
+                        continue
+                    for period, raw in zip(periods, data[-2:], strict=True):
+                        normalized = normalize_number(raw, "VND", "vi")
+                        if (
+                            normalized["normalized_value"] is None
+                            or normalized["normalized_unit"] != "VND"
+                            or normalized["scale_factor"] != "1"
+                        ):
+                            continue
+                        candidates.setdefault(period, []).append({
+                            "fact_id": f"fs-cfo-ocr-{period}",
+                            "metric": "cfo", "value": normalized["normalized_value"],
+                            "unit": "VND", "period": f"{period}-FY",
+                            "evidence_ids": list(dict.fromkeys([*header_refs, header, anchor])),
+                            "page": page["page"],
+                        })
+    return [items[0] for items in candidates.values() if len({x["value"] for x in items}) == 1]
 
 
 def canonical_source_facts(document: JsonObject) -> list[JsonObject]:
@@ -77,21 +334,31 @@ def canonical_source_facts(document: JsonObject) -> list[JsonObject]:
         for t in tables
         if isinstance(t, dict) and "table_id" in t
     }
-    sheet = fact_sheet(document)
-    facts: list[JsonObject] = []
-    seen_metric_period: set[tuple[str, str]] = set()
-    by_metric_year: dict[tuple[str, int], tuple[Decimal, str, str, int | None]] = {}
     raw_scope = (
         document.get("report_type")
         or (document.get("metadata") or {}).get("report_scope")
         or "consolidated"
     )
     scope = normalize_report_scope(str(raw_scope))
+    view = _source_table_view(document, scope)
+    sheet = fact_sheet(view)
+    unit_refs = {
+        c["cell_id"]: c["unit_evidence_ids"]
+        for t in view["tables"] for c in t["cells"] if c.get("unit_evidence_ids")
+    }
+    facts: list[JsonObject] = []
+    selected: dict[tuple[str, str], FactItemV1] = {}
+    by_metric_year: dict[tuple[str, int], tuple[Decimal, str, str, int | None]] = {}
     document_id = document["document_id"]
 
     for item in sheet["facts"]:
         metric = str(item.get("metric") or "")
-        if item.get("status") != "normalized_candidate" or not metric:
+        if item.get("status") != "normalized_candidate":
+            continue
+        section = table_sections.get(str(item.get("table_id")))
+        if section == "balance_sheet":
+            metric = _balance_metric(folded(str(item.get("row_label") or "")), metric)
+        if not metric:
             continue
         expected_section = _METRIC_SECTIONS.get(metric)
         if expected_section and table_sections.get(str(item.get("table_id"))) != expected_section:
@@ -103,8 +370,6 @@ def canonical_source_facts(document: JsonObject) -> list[JsonObject]:
         if unit_v1 is None:
             continue
         period_norm = normalize_period_v1(str(item["period"]))
-        if (metric, period_norm) in seen_metric_period:
-            continue
         try:
             validated = FactItemV1(
                 fact_id=f"fs-{item['cell_id']}",
@@ -113,21 +378,53 @@ def canonical_source_facts(document: JsonObject) -> list[JsonObject]:
                 unit=unit_v1,
                 period=period_norm,
                 report_type=scope,
-                evidence_ids=[str(item["cell_id"])],
+                evidence_ids=[str(item["cell_id"]), *unit_refs.get(item["cell_id"], [])],
                 document_id=document_id,
                 page=item.get("page"),
                 status="normalized_candidate",
             )
         except (ValueError, TypeError, KeyError):
             continue
-        seen_metric_period.add((metric, period_norm))
+        key = (metric, period_norm)
+        old = selected.get(key)
+        if old is None or (old.unit in {UnitTypeV1.USD, UnitTypeV1.EUR} and validated.unit == UnitTypeV1.VND):
+            selected[key] = validated
+
+    if ("cfo", normalize_period_v1(str(document.get("period_end", ""))[:4])) not in selected:
+        for item in _cfo_from_source(document, scope):
+            key = ("cfo", item["period"])
+            if key not in selected:
+                selected[key] = FactItemV1(
+                    **item, document_id=document_id, report_type=scope,
+                    status="normalized_candidate",
+                )
+
+    for total, short, long in (
+        ("receivables", "receivables_short", "receivables_long"),
+        ("total_debt", "short_term_debt", "long_term_debt"),
+    ):
+        for period in sorted(p for m, p in selected if m == short):
+            a, b = selected.get((short, period)), selected.get((long, period))
+            if (total, period) in selected or a is None or b is None or a.unit != b.unit:
+                continue
+            if a.evidence_ids[0] == b.evidence_ids[0]:
+                continue
+            selected[total, period] = FactItemV1(
+                fact_id=f"fs-{total}-{period}", metric=total,
+                value=a.value + b.value, unit=a.unit, period=period,
+                report_type=scope, evidence_ids=list(dict.fromkeys(a.evidence_ids + b.evidence_ids)),
+                document_id=document_id, page=a.page,
+                formula=f"{short} + {long}", status="normalized_candidate",
+            )
+
+    for (metric, period_norm), validated in selected.items():
         facts.append(validated.model_dump(mode="json"))
         year_str = period_norm[:-3] if period_norm.endswith("-FY") else period_norm
         if len(year_str) == 4 and year_str.isdigit():
             by_metric_year[metric, int(year_str)] = (
                 validated.value,
                 validated.unit.value,
-                str(item["cell_id"]),
+                validated.evidence_ids[0],
                 validated.page,
             )
 
@@ -155,7 +452,7 @@ def canonical_source_facts(document: JsonObject) -> list[JsonObject]:
                 unit=UnitTypeV1.PERCENT,
                 period=f"{year}-FY",
                 report_type=scope,
-                evidence_ids=[cur_cid, prev_cid],
+                evidence_ids=list(dict.fromkeys([cur_cid, prev_cid, *unit_refs.get(cur_cid, []), *unit_refs.get(prev_cid, [])])),
                 document_id=document_id,
                 page=cur_page,
                 formula=f"({metric}_{year} - {metric}_{year - 1}) / |{metric}_{year - 1}| * 100",
@@ -182,7 +479,7 @@ def canonical_source_facts(document: JsonObject) -> list[JsonObject]:
                 unit=UnitTypeV1.PERCENT,
                 period=f"{year}-FY",
                 report_type=scope,
-                evidence_ids=[num_cid, rev_cid],
+                evidence_ids=list(dict.fromkeys([num_cid, rev_cid, *unit_refs.get(num_cid, []), *unit_refs.get(rev_cid, [])])),
                 document_id=document_id,
                 page=num_page,
                 formula=f"{num_metric}_{year} / revenue_{year} * 100",

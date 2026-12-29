@@ -149,6 +149,7 @@ def audit_manifest(
     development: bool = False,
     include_test: bool = True,
     pilot: bool = False,
+    for_prediction: bool = False,
 ) -> dict[str, Any]:
     """Check actual labels/inputs; a preparation report alone can never pass this gate."""
     report: dict[str, Any] = {
@@ -165,15 +166,13 @@ def audit_manifest(
     errors = report["errors"]
     try:
         if config.use_fact_slots and (
-            not pilot
+            not (pilot or (for_prediction and include_test))
             or (
                 experiments != ("M5",)
                 and not (config.use_year_slots and set(experiments) <= {"M1", "M2", "M3", "M5"})
             )
         ):
-            raise ValueError(
-                "Fact slots are restricted to the M5 validation pilot or V3 evidence pilot"
-            )
+            raise ValueError("Fact slots require an evidence pilot or frozen-test prediction")
         manifest, splits = load_manifest(path, include_test=include_test)
         if pilot:
             if development or include_test or manifest.get("status") != "pilot_ai_checked":

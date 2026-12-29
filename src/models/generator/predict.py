@@ -13,46 +13,28 @@ from .infer import BartphoGenerator, load_tokenizer
 from .training_data import audit_manifest, experiment_input, load_manifest
 
 
-def predict_manifest(
-    manifest: Path,
+def generate_predictions(
+    rows: list[dict[str, Any]],
     config: GeneratorConfig,
-    output: Path,
     experiment: str,
+    metadata: dict[str, Any],
     *,
-    split: str = "validation",
-    development: bool = False,
-    pilot: bool = False,
-) -> dict[str, Any]:
+    split: str,
+    tokenizer: Any = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Shared generation for audited manifests and source-only frozen-test inputs."""
     import torch
 
-    if split not in {"validation", "test"}:
-        raise ValueError("Predict only validation or frozen test")
-    if config.num_beams != 4 or (
-        config.no_repeat_ngram_size != 3 and not (pilot and config.use_fact_slots)
-    ):
-        raise ValueError("V2 evaluation requires num_beams=4 and no_repeat_ngram_size=3")
-    if output.exists():
-        raise FileExistsError("Use a fresh prediction output to preserve prior results")
-    tokenizer = load_tokenizer(config)
-    audit = audit_manifest(
-        manifest,
-        tokenizer,
-        config,
-        experiments=(experiment,),
-        development=development,
-        pilot=pilot,
-        include_test=split == "test",
-    )
-    if not audit["ready"]:
-        raise ValueError("Data audit failed: " + json.dumps(audit["errors"], ensure_ascii=False))
-    metadata, splits = load_manifest(manifest, include_test=split == "test")
+    if not rows:
+        raise ValueError("Prediction split must be non-empty")
+    tokenizer = tokenizer if tokenizer is not None else load_tokenizer(config)
     generator = BartphoGenerator(config, tokenizer=tokenizer)
     generator._load()
     model = generator.model
     if config.use_fact_slots and model.get_input_embeddings().num_embeddings < len(tokenizer):
         raise ValueError("Use the new slot checkpoint, not the baseline model")
     results = []
-    for row in splits[split]:
+    for row in rows:
         rendered = experiment_input(row, experiment, tokenizer, config)
         if config.max_input_tokens > model.config.max_position_embeddings:
             raise ValueError("Input budget exceeds model context")
@@ -102,10 +84,6 @@ def predict_manifest(
         except ValueError as exc:
             result.update(status="INVALID_FORMAT", summary_draft=None, format_error=str(exc))
         results.append(result)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(
-        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in results), "utf-8"
-    )
     summary = {
         "samples": len(results),
         "experiment": experiment,
@@ -113,6 +91,49 @@ def predict_manifest(
         "latency_sec": sum(r["latency_sec"] for r in results) / len(results),
         "generation_config": config.model_dump(mode="json"),
     }
+    return results, summary
+
+
+def predict_manifest(
+    manifest: Path,
+    config: GeneratorConfig,
+    output: Path,
+    experiment: str,
+    *,
+    split: str = "validation",
+    development: bool = False,
+    pilot: bool = False,
+) -> dict[str, Any]:
+    if split not in {"validation", "test"}:
+        raise ValueError("Predict only validation or frozen test")
+    if config.num_beams != 4 or (
+        config.no_repeat_ngram_size != 3
+        and not (config.use_fact_slots and (pilot or split == "test"))
+    ):
+        raise ValueError("V2 evaluation requires num_beams=4 and no_repeat_ngram_size=3")
+    if output.exists():
+        raise FileExistsError("Use a fresh prediction output to preserve prior results")
+    tokenizer = load_tokenizer(config)
+    audit = audit_manifest(
+        manifest,
+        tokenizer,
+        config,
+        experiments=(experiment,),
+        development=development,
+        pilot=pilot,
+        include_test=split == "test",
+        for_prediction=True,
+    )
+    if not audit["ready"]:
+        raise ValueError("Data audit failed: " + json.dumps(audit["errors"], ensure_ascii=False))
+    metadata, splits = load_manifest(manifest, include_test=split == "test")
+    results, summary = generate_predictions(
+        splits[split], config, experiment, metadata, split=split, tokenizer=tokenizer
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in results), "utf-8"
+    )
     if split == "validation":
         from schemas.contracts import REQUIRED_SUMMARY_SECTIONS
         from scripts.annotation.validate_annotations import validate_single_annotation

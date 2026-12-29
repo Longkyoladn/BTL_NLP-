@@ -24,6 +24,19 @@ Chạy python -m src.models.generator với lệnh con audit, train hoặc predi
 
 ## Bàn giao Gold Test
 
+Tạo lại gói đầu vào từ chính phiên bản code chuẩn bị merge. Lệnh này chỉ đóng gói
+trang nguồn và mã Python; không huấn luyện, không chạy suy luận, không đọc đáp án
+Gold và không đưa trọng số vào ZIP:
+
+```sh
+python -m scripts.tv3.build_gold_input --docs-dir data/received-v2/test-inputs/processed/test --output artifacts/TV3_Gold30_Input.zip
+```
+
+Gói có `SOURCE_SHA256SUMS.json`, bao gồm cả `gold_inference.py` và `predict.py` trong
+repo. Notebook kiểm tra checksum rồi dùng cùng hàm sinh với CLI; không còn phụ
+thuộc vào một bản `gold_inference.py` riêng ngoài Git. Giữ SHA-256 ZIP được lệnh
+trên in ra cùng biên nhận bàn giao. Gói cũ thiếu manifest nguồn cần được dựng lại.
+
 Mở [notebook Kaggle](TV3_Gold30_Kaggle.ipynb) cùng gói riêng TV3_Gold30_Input.zip và một checkpoint M0.zip, M1.zip, M2.zip, M3.zip hoặc M5.zip. Notebook kiểm tra SHA-256 của mã và dữ liệu trong gói riêng. Mỗi phiên chọn một giá trị MODEL. Ngoài M0, gắn thêm 30 EvidenceBundleV1 theo đúng mã tài liệu đã đóng băng trong lead-k.jsonl (M1), textrank.jsonl (M2), M3b.jsonl (M3) hoặc oracle.jsonl (M5).
 
 Với M5, chạy lệnh sau khi đã nhận đủ nhãn chính thức và gói test-inputs của TV1 trong data/incoming.
@@ -33,6 +46,20 @@ python -m scripts.tv3.export_oracle data/gold-test-30.zip
 ~~~
 
 Công cụ kiểm tra nhãn theo manifest đóng băng rồi xuất artifacts/tv3-final/gold/oracle.jsonl. Giữ cả bản lỗi khi bàn giao cho TV4. Chuyển bằng chứng, bản nháp M3 và cấu hình sinh cho TV5 để tích hợp M4.
+
+M3 xuất đủ một file trong `drafts/` cho mỗi tài liệu: bản hợp lệ chứa `draft`, bản
+lỗi chứa `status`, `summary_draft=null`, `raw_text` và `format_error`. M4 dùng bản
+lỗi làm lần sinh đầu tiên, có tối đa một retry và vẫn tính mẫu thất bại trong mẫu
+số đánh giá. File thực sự bị thiếu hoặc bundle sai nguồn vẫn làm lượt chạy dừng.
+Khi chuyển checkpoint sang máy khác, sửa `model_name_or_path` trong
+`generation_tv3.json` thành thư mục checkpoint thực tế; thư mục kết quả không chứa
+trọng số. Giữ nguyên các thiết lập slots, `hybrid_v4` và decoding đã chọn.
+
+CLI `predict --split test` cũng hỗ trợ checkpoint dùng slots với manifest chính
+thức đã đóng băng. Ngoại lệ này chỉ áp dụng khi dự đoán; `--pilot` tiếp tục cấm tập
+test, và training không được dùng ngoại lệ này để vượt cổng duyệt nhãn.
+
+Xem [trạng thái sửa lỗi và phụ thuộc TV2](MERGE_READINESS.md).
 
 ## Giao diện và giới hạn
 

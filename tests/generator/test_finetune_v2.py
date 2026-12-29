@@ -432,6 +432,9 @@ def test_patience_stops_and_resume_stays_stopped(tmp_path, tiny_backend):
             resume=resume,
         )
         assert result["stopped_early"] and len(result["history"]) == 3
+        verify_export(tmp_path / "best_model")
+        receipt = json.loads((tmp_path / "best_model/SHA256SUMS.json").read_text("utf-8"))
+        assert "SHA256SUMS.json" not in receipt
 
 
 def test_weighted_slot_step(tmp_path, tiny_backend):
@@ -457,3 +460,29 @@ def test_weighted_slot_step(tmp_path, tiny_backend):
     assert result["global_step"] == 1
     verify_export(tmp_path / "best_model")
     assert GeneratorConfig.from_json(tmp_path / "best_model/tv3_generation_config.json").hybrid_v4
+
+
+@pytest.mark.parametrize("experiment", ["M1", "M2", "M3", "M5"])
+def test_frozen_slot_prediction_preserves_training_and_pilot_gates(
+    tiny_manifest, tiny_backend, experiment
+):
+    from src.models.generator.slots import register
+
+    path, _, _, _ = tiny_manifest
+    tokenizer, _ = tiny_backend
+    use_years = experiment != "M5"
+    register(tokenizer, use_years)
+    cfg = GeneratorConfig(
+        max_new_tokens=1024, use_fact_slots=True, use_year_slots=use_years, num_beams=4
+    )
+    kwargs = dict(experiments=(experiment,), development=True)
+    assert not audit_manifest(path, tokenizer, cfg, **kwargs)["ready"]
+    report = audit_manifest(path, tokenizer, cfg, for_prediction=True, **kwargs)
+    assert report["ready"], report["errors"]
+    assert not audit_manifest(path, tokenizer, cfg, for_prediction=True, pilot=True, **kwargs)[
+        "ready"
+    ]
+    test_file = path.parent / "test.jsonl"
+    test_file.write_text(test_file.read_text("utf-8") + " ", "utf-8")
+    report = audit_manifest(path, tokenizer, cfg, for_prediction=True, **kwargs)
+    assert not report["ready"] and any("SHA-256" in error for error in report["errors"])

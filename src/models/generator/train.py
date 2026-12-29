@@ -393,7 +393,11 @@ def train_loop(
             "revision": None,
         },
     )
-    hashes = {p.name: sha256(p) for p in sorted((output / "best_model").iterdir()) if p.is_file()}
+    hashes = {
+        p.name: sha256(p)
+        for p in sorted((output / "best_model").iterdir())
+        if p.is_file() and p.name != "SHA256SUMS.json"
+    }
     _write_json(output / "best_model" / "SHA256SUMS.json", hashes)
     return {
         "status": "complete",
