@@ -1,0 +1,30 @@
+{
+  "probe3_noise_robustness": [
+    {
+      "noise_ratio": 0.0,
+      "number_precision": 1.0,
+      "unsupported_claim_rate": 0.0
+    },
+    {
+      "noise_ratio": 0.1,
+      "number_precision": 1.0,
+      "unsupported_claim_rate": 0.0
+    },
+    {
+      "noise_ratio": 0.25,
+      "number_precision": 1.0,
+      "unsupported_claim_rate": 0.0
+    },
+    {
+      "noise_ratio": 0.5,
+      "number_precision": 1.0,
+      "unsupported_claim_rate": 0.0
+    }
+  ],
+  "probe4_perturbation": {
+    "total_samples": 10,
+    "faithful_samples": 10,
+    "evidence_faithfulness_rate": 1.0,
+    "passed_threshold": true
+  }
+}

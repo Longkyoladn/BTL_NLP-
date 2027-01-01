@@ -1,0 +1,451 @@
+% !TeX program = xelatex
+% !TeX encoding = UTF-8
+% XeLaTeX main.tex -> BibTeX main -> XeLaTeX main.tex (hai lần).
+\documentclass[11pt]{article}
+\usepackage[final]{acl}
+\usepackage{fontspec}
+\usepackage{etoolbox}
+\IfFontExistsTF{texgyretermes-regular.otf}{
+  \setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,
+    BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+}{\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{Liberation Serif}}}
+\setmonofont{lmmono10-regular.otf}
+
+\usepackage{amsmath,amssymb,graphicx,booktabs,array,tabularx,tikz,enumitem}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\definecolor{encoderblue}{HTML}{F5F5F5}
+\definecolor{decodergreen}{HTML}{FFFFFF}
+\definecolor{featureorange}{HTML}{EBEBEB}
+\definecolor{operationgray}{HTML}{E0E0E0}
+\definecolor{architectureborder}{HTML}{222222}
+\hypersetup{colorlinks=true, citecolor=black, linkcolor=black, urlcolor=black}
+\urlstyle{same}
+\setlist{itemsep=2pt, topsep=3pt, parsep=0pt, leftmargin=1.4em}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.82}
+\renewcommand{\dblfloatpagefraction}{0.82}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
+\AtBeginDocument{%
+  \raggedbottom
+  \renewcommand{\abstractname}{Tóm tắt}%
+  \renewcommand{\figurename}{Hình}%
+  \renewcommand{\tablename}{Bảng}%
+  \renewcommand{\refname}{Tài liệu tham khảo}%
+  \patchcmd{\thebibliography}{References}{\refname}{}{}%
+  \apptocmd{\thebibliography}{\raggedright}{}{}}
+\setlength\titlebox{5.5cm}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\repo}{https://github.com/Longkyoladn/BTL_NLP-}
+\newcommand{\sourcefile}[2]{\href{\repo/blob/main/#1}{#2}}
+
+\newcommand{\tvA}{Nguyễn Đức Long - 24022391}
+\newcommand{\tvB}{Nguyễn Sỹ Trường Sơn - 24022445}
+\newcommand{\tvC}{Phạm Bá Nam - 24022415}
+\newcommand{\tvD}{Nguyễn Huy Hoàng - 24022338}
+\newcommand{\tvE}{Nguyễn Xuân Bảo - 24022266}
+
+\title{Tóm tắt báo cáo tài chính tiếng Việt với BiLSTM-Attention,\\BARTpho gắn khe chỉ tiêu và Cổng kiểm chứng số liệu \texttt{Decimal}}
+\author{\normalfont \tvA \qquad \tvB\\[2pt]
+\normalfont \tvC \qquad \tvD\\[2pt]
+\normalfont \tvE\\[4pt]
+\normalfont Trường Đại học Công nghệ, Đại học Quốc gia Hà Nội --- Bài tập lớn môn Xử lý ngôn ngữ tự nhiên\\[2pt]
+\normalfont\small Mã nguồn dự án: \url{https://github.com/Longkyoladn/BTL_NLP-}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Báo cáo tài chính (BCTC) kiểm toán hợp nhất thường dài hàng nghìn câu và chứa nhiều bảng biểu phức tạp; khi cắt ngắn đầu vào cho mô hình sinh văn bản, hệ thống dễ bỏ sót bảng trọng yếu, bịa đặt con số hoặc nhầm kỳ và đơn vị. Nhóm xây dựng hệ thống tóm tắt BCTC tiếng Việt hai giai đoạn gọn nhẹ chạy hoàn toàn cục bộ, gồm bốn thành phần: (1) tiền xử lý và bóc bảng bằng số học thập phân chính xác \texttt{Decimal} kèm mã truy xuất ngược tới ô nguồn; (2) bộ trích xuất \textbf{BiLSTM-Attention} tích hợp 18 đặc trưng cấu trúc tài chính dưới ngân sách cứng 1.024 token; (3) bộ sinh \textbf{BARTpho} tinh chỉnh có cơ chế \textbf{khe chỉ tiêu} (Fact-Slot) và lớp hiện thực hóa kiểm soát cấu trúc cho đúng 4 mục cố định (250--400 từ); và (4) cổng kiểm chứng số liệu \texttt{Decimal} cùng bốn phép thử chẩn đoán độc lập. Bộ dữ liệu doanh nghiệp phi tài chính gồm 205 báo cáo huấn luyện (54 công ty, kiểm định chéo ngẫu nhiên 15\% đạt 32/32 mẫu), 32 báo cáo hiệu chỉnh (7 công ty) và 30 báo cáo kiểm thử độc lập đóng băng mã băm SHA-256 (10 công ty, \textbf{0\% trùng lặp doanh nghiệp}). Trên tập hiệu chỉnh, BiLSTM-Attention nâng độ bao phủ câu lên 35,55\% và giúp hệ thống đề xuất đạt 32/32 bản đúng định dạng, 27/32 bản vượt kiểm chứng. Trên tập kiểm thử độc lập 30 báo cáo, phương pháp cắt 1.024 token đầu thất bại 30/30 bản (chính xác số 0,22\%, phát biểu không nguồn 18,12\% và nhầm cả tên doanh nghiệp), trong khi hệ thống đề xuất dẫn đầu toàn diện với ROUGE-L 28,35\%, BERTScore 76,22\%, phủ đủ 4 phần bảng BCTC ở \textbf{70,00\%} báo cáo (gấp 5,25 lần TextRank và vượt tuyệt đối lấy câu đầu 0\%), đạt \textbf{100\% chính xác số liệu}, \textbf{0\% phát biểu không nguồn} và \textbf{28/30 (93,33\%)} bản vượt kiểm chứng. Các phép thử chẩn đoán khẳng định hệ thống không học thuộc: giữ 100\% chính xác số khi trộn tới 50\% câu nhiễu và đạt \textbf{10/10 (100\%)} trung thực khi thay đổi giả số liệu đầu vào.
+\end{abstract}
+
+\section{Giới thiệu}
+Năm 2024, doanh thu thuần hợp nhất của Công ty Cổ phần FPT tăng 19,44\% so với năm 2023. Tuy nhiên, tăng trưởng doanh thu kế toán không đồng nghĩa với việc tiền thực thu từ hoạt động kinh doanh tăng tương ứng; để đánh giá đầy đủ, người phân tích buộc phải đối chiếu đồng thời Báo cáo kết quả hoạt động kinh doanh (KQKD, biểu mẫu B02-DN), Bảng cân đối kế toán (CĐKT, biểu mẫu B01-DN), Báo cáo lưu chuyển tiền tệ (LCTT, biểu mẫu B03-DN) và Thuyết minh báo cáo tài chính (biểu mẫu B09-DN).
+
+Đặc thù này khiến các mô hình tóm tắt văn bản thông thường dễ thất bại nghiêm trọng. Một báo cáo kiểm toán hợp nhất thường dài 1.000--2.500 câu, vượt xa giới hạn 1.024 token của \texttt{BARTpho} \citep{tran2021}. Thực nghiệm trực tiếp của nhóm trên tập kiểm thử độc lập cho thấy khi cắt ngắn 1.024 token đầu (chủ yếu gồm bìa, mục lục và báo cáo kiểm toán), mô hình cắt đầu không chỉ bỏ lỡ các bảng phía sau mà còn \emph{bịa đặt theo trí nhớ huấn luyện}: trên báo cáo năm 2021 của Công ty Cổ phần Bất động sản Thế Kỷ (mã chứng khoán CRE), mô hình viết thành báo cáo của \emph{``Vietjet''} với doanh thu bịa 7.046,36 tỷ đồng (con số này lặp lại y hệt trên báo cáo của cả GMD và VCG), trong khi doanh thu thực tế là 5.597,58 tỷ đồng. Ngay cả khi bảng biểu xuất hiện trong đầu vào, hệ thống vẫn có thể đọc nhầm cột số thuyết minh thành tiền, làm mất dấu ngoặc đơn biểu thị số âm hoặc lệch dòng do lỗi nhận dạng ký tự quang học (OCR).
+
+Từ thực tế đó, nhóm xây dựng hệ thống tóm tắt BCTC tiếng Việt có kiểm chứng và đặt ra bốn câu hỏi nghiên cứu định lượng:
+\begin{enumerate}
+  \item \textbf{Câu hỏi 1 (Chọn bằng chứng):} Dưới ngân sách cứng 1.024 token, BiLSTM-Attention kết hợp 18 đặc trưng cấu trúc tài chính và cơ chế cân bằng độ phủ có vượt trội lấy câu đầu (Lead-$k$) và TextRank về độ bao phủ câu và độ phủ 4 phần bảng BCTC không?
+  \item \textbf{Câu hỏi 2 (Sinh có kiểm soát):} Cơ chế khe chỉ tiêu (Fact-Slot) kết hợp lớp hiện thực hóa kiểm soát cấu trúc tác động ra sao tới độ chính xác số liệu, định dạng và chất lượng tóm tắt so với cắt đầu và mốc dùng bằng chứng chuẩn nhưng tắt lớp kiểm soát cấu trúc?
+  \item \textbf{Câu hỏi 3 (Trung thực hay học thuộc?):} Mức 100\% chính xác số liệu có đến từ rò rỉ hay học thuộc không, và hệ thống phản ứng thế nào khi trộn nhiễu hoặc thay đổi giả số liệu đầu vào?
+  \item \textbf{Câu hỏi 4 (Giới hạn thực tế):} Vì sao cả bốn cấu hình có kiểm soát số liệu cùng dừng ở 28/30 bản vượt kiểm chứng, vòng viết lại một lần và ngưỡng sai số của bộ kiểm chứng bộc lộ những giới hạn nào?
+\end{enumerate}
+
+Toàn bộ mã nguồn, cấu hình thực nghiệm, bộ kiểm thử tự động và kết quả trên 30 báo cáo kiểm thử độc lập được công khai tại \url{https://github.com/Longkyoladn/BTL_NLP-}.
+
+\section{Nghiên cứu liên quan và định vị kiến trúc}
+Tóm tắt trích xuất chọn các câu quan trọng trực tiếp từ văn bản nguồn. TextRank xếp hạng câu theo đồ thị tương đồng từ vựng \citep{mihalcea2004}, nhưng trong BCTC kiểm toán, các đoạn thuyết minh chính sách kế toán lặp nhiều thuật ngữ chuẩn mực nên dễ chiếm hạng cao dù thiếu chỉ tiêu cốt lõi. Hướng học có giám sát bằng mạng nơ-ron \citep{cheng2016} khắc phục điều này; với miền tài chính, nhóm bổ sung 18 đặc trưng cấu trúc (loại bảng, vị trí, tỷ lệ chữ số, dấu ngoặc âm kế toán, từ khóa tài chính) để phân biệt dòng tổng cộng trọng yếu với câu diễn giải phụ. Ở tầng sinh trừu tượng, BARTpho \citep{tran2021} là mô hình mã hóa--giải mã tiền huấn luyện cho tiếng Việt. Bên cạnh ROUGE \citep{lin2004} và BERTScore \citep{zhang2020bertscore}, bài toán tài chính đòi hỏi kiểm chứng định lượng riêng vì hai câu chỉ khác một dấu âm hoặc đơn vị đã mang ý nghĩa ngược hoàn toàn.
+
+Thay vì phụ thuộc vào các mô hình ngôn ngữ lớn thương mại qua giao diện lập trình ứng dụng (API), nhóm chọn kiến trúc hai giai đoạn gọn nhẹ (BiLSTM-Attention kết hợp BARTpho phiên bản âm tiết và cổng kiểm chứng \texttt{Decimal}) vì ba lý do thực tế: (i) vận hành hoàn toàn cục bộ trên một bộ xử lý đồ họa phổ thông (GPU T4), \textbf{chi phí gọi dịch vụ bên ngoài bằng 0} và bảo mật tuyệt đối dữ liệu tài chính; (ii) BiLSTM-Attention với cửa sổ trượt 128 câu chỉ tiêu thụ khoảng \textbf{84 MiB bộ nhớ đồ họa (VRAM)}; và (iii) kiến trúc tách tầng cho phép định vị chính xác nguồn gốc lỗi ở từng khâu qua bốn phép thử chẩn đoán.
+
+\section{Cách đọc BCTC và các bẫy dữ liệu cần kiểm soát}
+\label{sec:doc}
+Nhóm phân tích báo cáo tài chính hợp nhất đã kiểm toán năm 2024 của \citet{fpt2024} (kết thúc ngày 31/12/2024) để xác định trực tiếp các yêu cầu kỹ thuật từ dữ liệu thật. Bảng~\ref{tab:read} tóm lược dữ liệu tối thiểu cần lưu ở từng phần báo cáo; các phép tính đối chiếu chi tiết nằm tại Phụ lục~\ref{app:fpt}.
+
+\begin{table*}[tb]
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}p{2.7cm}LLL@{}}
+\toprule
+\textbf{Phần báo cáo} & \textbf{Câu hỏi cần trả lời} & \textbf{Thông tin hệ thống phải giữ} & \textbf{Quy tắc kiểm tra chéo}\\
+\midrule
+Bìa \& Kiểm toán & Của doanh nghiệp nào, kỳ và phạm vi nào? & Mã doanh nghiệp, phạm vi hợp nhất, ngày kết thúc kỳ. & Không so sánh tăng trưởng chéo phạm vi hoặc lệch kỳ.\\[2pt]
+CĐKT (B01-DN) & Cuối kỳ có bao nhiêu tài sản, nợ và vốn? & Tổng tài sản (270), Nợ phải trả (300), Nợ vay, VCSH (400), Tiền (110). & $\text{Mã }300 + \text{Mã }400 = \text{Mã }270$; tránh cộng trùng nợ.\\[2pt]
+KQKD (B02-DN) & Trong kỳ tạo bao nhiêu doanh thu, lợi nhuận? & Cột năm, mã 01/02/10, LN gộp, LNST (60), cổ đông công ty mẹ (61). & Tính lại mã $10 = 01 - 02$; kiểm tra tổng $61 + 62 = 60$.\\[2pt]
+LCTT (B03-DN) & Hoạt động nào tạo tiền hay dùng tiền? & Dấu của CFO (20), dòng tiền đầu tư (30), tài chính (40), tiền đầu kỳ (60), tỷ giá (61). & $\text{Mã }50 + 60 + 61 = \text{Mã }70 \equiv \text{Mã }110$ (CĐKT).\\[2pt]
+Thuyết minh (B09-DN) & Cấu phần chi tiết và nguyên nhân biến động? & Số thuyết minh, đơn vị, các dòng cấu phần cùng cấp. & Chỉ nêu nguyên nhân có dẫn chiếu; không tự suy diễn.\\
+\bottomrule
+\end{tabularx}
+\caption{Ánh xạ từ câu hỏi phân tích tài chính sang dữ liệu có cấu trúc và quy tắc kiểm tra chéo trên báo cáo hợp nhất FPT 2024.}
+\label{tab:read}
+\end{table*}
+
+Phân tích bản OCR của FPT 2024 bộc lộ \textbf{bốn bẫy kỹ thuật điển hình} định hướng cho hệ thống:
+\begin{enumerate}
+  \item \textbf{Nhầm cột số thuyết minh thành số tiền:} Trên dòng mã 10 (Hình~\ref{fig:row}), ba ô cuối đều là chữ số (26, 62.848.794.351.367 và 52.617.900.827.385), nhưng chỉ hai ô cuối mang đơn vị đồng; ô 26 là địa chỉ thuyết minh trang 54. Nếu không đối chiếu tiêu đề cột, số thuyết minh sẽ bị đọc nhầm thành tiền.
+  \item \textbf{Lệch ô gộp OCR giữa các nhóm cổ đông:} Lợi nhuận sau thuế (LNST) toàn tập đoàn của FPT (mã 60, 9.427,42 tỷ) chia thành cổ đông công ty mẹ (mã 61, 7.856,77 tỷ) và cổ đông không kiểm soát (mã 62, 1.570,65 tỷ). Lỗi ô gộp OCR làm mã 62 trải qua hai hàng nên đọc phẳng sẽ gán sai chủ sở hữu; bộ bóc bảng buộc phải khôi phục lưới ô vật lý theo hàng/cột gộp.
+  \item \textbf{Đảo dấu ngoặc âm kế toán và làm tròn sớm:} Trên biểu mẫu B03-DN của FPT, lưu chuyển tiền thuần từ hoạt động kinh doanh (CFO) đạt $+11.703{,}78$ tỷ, dòng tiền đầu tư $-8.461{,}81$ tỷ (ghi trong ngoặc đơn) và tài chính $-2.197{,}77$ tỷ; cộng tiền đầu năm $8.279{,}16$ tỷ và tỷ giá $-7{,}92$ tỷ cho đúng tiền cuối năm $9.315{,}44$ tỷ (khớp mã 110 CĐKT). Mất dấu ngoặc làm gãy ngay đẳng thức dòng tiền, còn làm tròn sớm gây lệch $0{,}01$ tỷ khi tính lợi nhuận gộp. Vì vậy mọi phép tính tăng trưởng cùng kỳ (YoY) và biên lợi nhuận đều giữ số nguyên theo đồng bằng \texttt{Decimal} đến bước hiển thị cuối:
+  \begin{equation}
+    g_t = 100 \times \frac{D_t - D_{t-1}}{\lvert D_{t-1} \rvert}.
+    \label{eq:g}
+  \end{equation}
+  Với FPT, công thức~\eqref{eq:g} cho doanh thu thuần tăng $19{,}44\%$ và CFO tăng $22{,}98\%$ (từ $9.517{,}10$ lên $11.703{,}78$ tỷ đồng).
+  \item \textbf{Suy diễn quá phạm vi thuyết minh:} Thuyết minh 26 cho thấy mảng dịch vụ đóng góp $94{,}31\%$ vào \emph{mức tăng} doanh thu thuần ($9.648{,}49 / 10.230{,}89$ tỷ), nhưng không nêu biến động giá bán hay sản lượng; hệ thống phải dừng đúng bằng chứng có thật.
+\end{enumerate}
+
+\begin{figure*}[tb]
+\centering
+\begin{tikzpicture}[
+   font=\footnotesize,
+   hint/.style={align=center,font=\footnotesize,inner sep=1pt},
+   guide/.style={-{Latex[length=1.4mm]},thin,draw=architectureborder}]
+\fill[operationgray] (0,0) rectangle (15.5,.68);
+\fill[encoderblue] (0,-1.76) rectangle (5.92,-1.14);
+\fill[featureorange] (5.92,-1.76) rectangle (8.38,-1.14);
+\fill[decodergreen] (8.38,-1.76) rectangle (11.95,-1.14);
+\fill[encoderblue] (11.95,-1.76) rectangle (15.5,-1.14);
+\foreach \x/\txt in {.58/Mã,3.52/Chỉ tiêu,7.15/Thuyết minh,10.16/Năm 2024,13.72/Năm 2023}{
+  \node[font=\footnotesize\bfseries] at (\x,.34) {\txt};}
+\draw[architectureborder] (0,.68)--(15.5,.68) (0,0)--(15.5,0) (0,-1.76)--(15.5,-1.76);
+\foreach \y/\code/\labelname/\nowvalue/\prevvalue in {
+  -.28/01/Doanh thu trước giảm trừ/62.962.652.134.635/52.625.174.861.333,
+  -.84/02/Các khoản giảm trừ/113.857.783.268/7.274.033.948,
+  -1.45/10/Doanh thu thuần/62.848.794.351.367/52.617.900.827.385}{
+  \node at (.58,\y) {\code};
+  \node[anchor=west] at (1.20,\y) {\labelname};
+  \node at (10.16,\y) {\nowvalue};
+  \node at (13.72,\y) {\prevvalue};}
+\node[font=\bfseries\footnotesize] at (7.15,-1.45) {26};
+\foreach \x/\txt in {2.96/{Xác định đúng dòng\\bằng mã và tên chỉ tiêu},7.15/{Địa chỉ thuyết minh\\(không phải tiền)},10.16/{Giá trị gốc theo đồng\\của năm báo cáo},13.72/{Giá trị gốc theo đồng\\của năm so sánh}}{
+  \node[hint] (nt) at (\x,-2.52) {\txt};
+  \draw[guide] (nt.north)--(\x,-1.80);}
+\end{tikzpicture}
+\caption{Cấu trúc đọc ngang ba dòng đầu biểu mẫu B02-DN của \citet{fpt2024} (đơn vị: đồng). Cần tách biệt cột thuyết minh (26) khỏi cột tiền và giữ nguyên giá trị theo đồng đến bước cuối.}
+\label{fig:row}
+\end{figure*}
+
+\section{Phương pháp xây dựng hệ thống}
+\label{sec:method}
+Hình~\ref{fig:arch} mô tả kiến trúc hai nhánh song song: nhánh \emph{ngữ cảnh văn bản} đi qua BiLSTM-Attention và nhánh \emph{số liệu định lượng} đi qua bộ bóc bảng \texttt{Decimal}. Hai nhánh hội tụ tại BARTpho gắn khe chỉ tiêu và lớp hiện thực hóa kiểm soát cấu trúc, sau đó mọi phát biểu có số đều qua cổng kiểm chứng \texttt{Decimal}.
+
+\begin{figure*}[tb]
+\centering
+\begin{tikzpicture}[x=.975cm,
+  box/.style={draw=architectureborder,rounded corners=2pt,align=center,
+    font=\footnotesize,text width=2.40cm,minimum height=.98cm,inner sep=2.5pt},
+  flow/.style={-{Latex[length=1.8mm]},draw=architectureborder,thick},
+  lab/.style={font=\scriptsize,fill=white,inner sep=1.5pt}]
+\node[box,fill=operationgray] (doc) at (0,0) {BCTC OCR\\\& Bảng HTML};
+\node[box,fill=encoderblue] (sent) at (3.35,.88) {Phân trang, câu\\\& 18 đặc trưng};
+\node[box,fill=featureorange] (fact) at (3.35,-.88) {Khôi phục lưới ô,\\kỳ \& đơn vị};
+\node[box,fill=encoderblue] (sel) at (6.7,.88) {BiLSTM-Attention\\(cửa sổ 128 câu)};
+\node[box,fill=featureorange] (num) at (6.7,-.88) {Bảng số chuẩn hóa\\(\texttt{Decimal} + mã ô)};
+\node[box,fill=decodergreen] (gen) at (10.15,.88) {BARTpho + Khe chỉ\\tiêu \& kiểm soát};
+\node[box,fill=operationgray] (ver) at (13.6,.88) {Cổng kiểm chứng\\số liệu \texttt{Decimal}};
+\node[box,fill=decodergreen] (out) at (13.6,-.88) {Chấp nhận hoặc\\từ chối kèm lý do};
+\draw[flow] (doc.east) -- ++(.35,0) |- (sent.west);
+\draw[flow] (doc.east) -- ++(.35,0) |- (fact.west);
+\draw[flow] (sent)--(sel);
+\draw[flow] (fact)--(num);
+\draw[flow] (sel)--(gen);
+\draw[flow] (num.east) -- ++(.4,0) -| (gen.south);
+\draw[flow] (gen)--(ver);
+\draw[flow] (ver)--(out);
+\draw[flow] (num.south) -- (6.7,-1.84) -- node[lab]{Số liệu \texttt{Decimal} gốc kèm mã vị trí ô nguồn} (11.88,-1.84) |- ([yshift=-.22cm]ver.west);
+\draw[flow,dashed] (ver.north) -- ++(0,.38) -| node[lab,pos=.25]{Cấu hình có phản hồi (M4): gửi lỗi viết lại tối đa 1 lần} (gen.north);
+\end{tikzpicture}
+\caption{Kiến trúc hai nhánh bằng chứng của hệ thống đề xuất (M3) và vòng phản hồi một lần ở cấu hình M4. Mọi con số đầu ra đều truy ngược về mã ô bảng nguồn và đi qua cổng kiểm chứng số học thập phân \texttt{Decimal}.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Tiền xử lý, bóc bảng \texttt{Decimal} và chuẩn hóa thuật ngữ}
+Hệ thống tiếp nhận văn bản OCR và bảng HTML từ ViFinQA \citep{vifinqa} và TiniX \citep{tinix}. Trước khi bóc bảng, \sourcefile{src/preprocess/text_normalizer.py}{mô-đun chuẩn hóa văn bản} đưa toàn bộ ký tự về chuẩn Unicode dựng sẵn (NFC) và loại bỏ ký tự điều khiển ẩn nhưng \emph{không tự ý sửa số hay sửa lỗi OCR} nhằm bảo toàn nguyên trạng nguồn. Tiếp đó, \sourcefile{src/preprocess/financial_tables.py}{mô-đun khôi phục bảng tài chính} dựng lại lưới ô vật lý từ thuộc tính gộp hàng/cột HTML, nhận diện hàng tiêu đề, cột năm và đơn vị trước khi ghép với dòng chỉ tiêu. Mỗi bản ghi lưu giá trị dạng chuỗi thập phân \texttt{Decimal} (cấm tuyệt đối \texttt{float}), chuyển ngoặc đơn âm thành dấu trừ, kèm mã truy xuất ngược như \texttt{p13-t1-r4-c3} (trang OCR 13, bảng 1, hàng 4, cột 3), rồi tổng hợp thành \textbf{bảng số liệu chuẩn hóa} gồm các chỉ tiêu cốt lõi hai năm liên tiếp và các chỉ tiêu suy diễn (YoY theo~\eqref{eq:g}, biên lợi nhuận gộp/ròng, tổng nợ vay).
+
+\paragraph{Chuẩn hóa thuật ngữ chuyên ngành, viết tắt và từ tiếng Anh.}
+Trong BCTC Việt Nam, cùng một đại lượng thường xuất hiện dưới nhiều thuật ngữ kế toán, ký hiệu viết tắt hoặc từ tiếng Anh xen kẽ (ví dụ: \emph{lưu chuyển tiền thuần từ hoạt động kinh doanh}, \emph{dòng tiền kinh doanh}, \emph{CFO}; \emph{lợi nhuận sau thuế}, \emph{LNST}, \emph{lãi ròng}; \emph{vốn chủ sở hữu}, \emph{VCSH}; \emph{hàng tồn kho}, \emph{HTK}; tăng trưởng \emph{so với cùng kỳ}, \emph{YoY}; kỳ \emph{cả năm 2024}, \emph{FY2024}, \emph{Q4/2024}; đơn vị \emph{đồng}, \emph{VNĐ}, \emph{VND}, \emph{USD}, \emph{EUR}; giá trị khuyết \emph{n/a}, \emph{null}, \emph{---}; ngày tháng tiếng Anh hoặc mục lục ghi \emph{Contents}). Thay vì dịch máy dễ sai nghĩa, hệ thống xử lý theo ba lớp chuẩn hóa nhất quán: (1) ở khâu đọc số và đối chiếu (\sourcefile{src/preprocess/number_normalizer.py}{chuẩn hóa số nguồn}, \sourcefile{src/verifier/normalizer.py}{chuẩn hóa đơn vị--kỳ} và \sourcefile{src/verifier/checker.py}{từ điển đồng nghĩa chỉ tiêu}), mọi thuật ngữ, viết tắt, đơn vị và kỳ báo cáo được ánh xạ qua từ điển đồng nghĩa (ưu tiên khớp cụm dài trước để tránh nhầm viết tắt ngắn) về một hệ mã chỉ tiêu và đơn vị chuẩn duy nhất; (2) với dấu phân cách số có thể xung đột giữa chuẩn Việt (\texttt{1.234,56}) và chuẩn Anh (\texttt{1,234.56}), bộ chuẩn hóa yêu cầu khai báo ngôn ngữ bảng tường minh và trả cảnh báo mơ hồ thay vì tự đoán; và (3) ở tầng sinh BARTpho (tách từ theo âm tiết tiếng Việt nên từ tiếng Anh dài dễ bị vỡ thành nhiều mảnh tốn token), cơ chế khe chỉ tiêu nguyên tử giúp quy mọi biến thể ngôn ngữ của chỉ tiêu số về cùng một mã duy nhất trước khi hiển thị nhất quán bằng tiếng Việt tài chính chuẩn mực.
+
+\subsection{Gán nhãn trích xuất và mạng BiLSTM-Attention}
+Nhãn trích xuất nhị phân được tạo bằng thuật toán tham lam tối đa hóa đồng thời mức tăng ROUGE-L ($\Delta R_i$) và độ phủ chỉ tiêu ($\Delta C_i$):
+\begin{equation}
+  G_i = 0{,}5\,\Delta R_i + 0{,}5\,\Delta C_i.
+\end{equation}
+Trên tập huấn luyện và hiệu chỉnh, chỉ 3.254/299.941 câu mang nhãn 1 (\textbf{1,08\%}), gây mất cân bằng lớp nghiêm trọng.
+
+Bộ trích xuất chia văn bản thành cửa sổ trượt 128 câu (chồng lấn 32 câu); mỗi câu chỉ tính mất mát và điểm suy luận ở cửa sổ mà nó nằm xa biên nhất. Mỗi câu biểu diễn bằng 128 chiều nội dung nối với \textbf{18 đặc trưng cấu trúc tài chính} (\sourcefile{src/models/extractor/structural.py}{mô-đun trích xuất đặc trưng}): vị trí tương đối (1), nhóm phần bảng BCTC (5: KQKD, CĐKT, LCTT, Thuyết minh, Khác), dấu hiệu định lượng (4: tỷ lệ chữ số, đơn vị tiền, dấu \%, ngoặc âm kế toán) và 8 từ khóa tài chính. Vectơ 146 chiều qua BiLSTM hai chiều (64 đơn vị ẩn mỗi hướng, ra $h_i \in \mathbb{R}^{128}$) và tầng chú ý tính xác suất chọn câu $p_i$:
+\begin{align}
+  e_i &= v^\top \tanh(W h_i + b), \quad \alpha_i = \frac{\exp(e_i)}{\sum_j \exp(e_j)},\\
+  c &= \sum_j \alpha_j h_j, \quad p_i = \sigma\bigl(w^\top[h_i; c] + b_0\bigr).
+\end{align}
+Để khắc phục mất cân bằng lớp và tránh gom hết câu vào một bảng, biến thể tốt nhất giảm trọng số lớp dương theo căn bậc hai ($89{,}98 \rightarrow 9{,}49$), cộng thưởng độ phủ $+0{,}10$ cho phần bảng chưa có câu nào, giữ tối đa 15 câu theo thứ tự gốc và ép toàn bộ đầu vào trong ngân sách cứng \textbf{1.024 token} của \texttt{vinai/bartpho-syllable}.
+
+\subsection{Sinh tóm tắt có kiểm soát: Khe chỉ tiêu và lớp hiện thực hóa cấu trúc}
+\label{sec:factslot}
+Để giảm tối đa lỗi bịa số mà BARTpho vẫn giữ vai trò thực chất thay vì biến thành mẫu cứng, hệ thống áp dụng thiết kế ba lớp (\sourcefile{src/models/generator/slots.py}{quản lý khe chỉ tiêu} và \sourcefile{src/models/generator/grounded_v4.py}{hiện thực hóa câu định lượng}):
+\begin{enumerate}
+  \item \textbf{Khe chỉ tiêu (Fact-Slot) và chặn khe vắng mặt:} Bổ sung token nguyên tử đại diện cho chỉ tiêu và kỳ (doanh thu thuần năm nay, CFO năm trước, năm báo cáo). Khi suy luận, mọi khe không có trong bảng số liệu của báo cáo hiện tại bị chặn cứng ở bước giải mã, triệt tiêu việc gọi chỉ tiêu không nguồn.
+  \item \textbf{Phân vai với lớp hiện thực hóa kiểm soát cấu trúc:} Sau khi BARTpho đọc ngữ cảnh câu trích và bảng số để sinh bản nháp bốn mục, lớp hiện thực hóa giữ nguyên \emph{tập chủ đề tài chính} mà bộ giải mã đã chọn đề cập (trong 13 chủ đề cốt lõi), loại bỏ con số/nguyên nhân tự suy diễn không có khe tương ứng, dựng câu định lượng đúng dấu và chiều biến động tính bằng \texttt{Decimal}, rồi điền giá trị gốc vào khe. Vì vậy ngữ cảnh câu khác nhau vẫn làm BARTpho chọn phạm vi chỉ tiêu khác nhau (số phát biểu tăng từ 642 lên 696 khi chuyển từ Lead-$k$ sang BiLSTM-Attention).
+  \item \textbf{Quy chuẩn 4 mục cố định (250--400 từ):} Bản tóm tắt phải vượt qua \sourcefile{schemas/contracts.py}{bộ kiểm tra hợp đồng đầu ra} với đủ 4 mục theo thứ tự: \emph{Kết quả kinh doanh}, \emph{Tình hình tài chính và dòng tiền}, \emph{Nguyên nhân biến động chính} (ghi rõ thiếu giải trình khi nguồn không có công văn/thuyết minh) và \emph{Điểm lưu ý và rủi ro} (chỉ nêu rủi ro có bằng chứng định lượng như CFO âm, CFO $<$ LNST, nợ phải trả $>$ vốn chủ sở hữu, hàng tồn kho biến động mạnh). Các ký hiệu quốc tế quen thuộc (CFO, YoY, VND) được quy về mã chỉ tiêu thống nhất, còn đầu ra giữ tiếng Việt tài chính chuẩn mực.
+\end{enumerate}
+
+\subsection{Cổng kiểm chứng \texttt{Decimal} và bốn phép thử chẩn đoán}
+Cổng kiểm chứng (\sourcefile{src/verifier/checker.py}{mô-đun kiểm chứng phát biểu}) tách mọi câu chứa số ở cả 4 mục, nhận diện chỉ tiêu, giá trị, đơn vị, kỳ rồi đối chiếu trực tiếp với bảng nguồn bằng \texttt{Decimal} (tự tính lại YoY từ hai năm liên tiếp nếu bảng chưa có dòng YoY). Sau khi quy đổi cùng đơn vị, gọi $x$ là số trong câu và $y$ là số nguồn; \sourcefile{src/verifier/normalizer.py}{hàm đối chiếu số học} kiểm tra trùng dấu trước và chấp nhận nếu thỏa:
+\begin{equation}
+  \lvert x - y \rvert \leq 0{,}1 \quad \text{hoặc} \quad \frac{\lvert x - y \rvert}{\max(\lvert y \rvert, 1)} \leq 0{,}01.
+  \label{eq:tol}
+\end{equation}
+Mỗi phát biểu nhận một trong 5 trạng thái: \emph{đúng số liệu}, \emph{thiếu căn cứ nguồn}, \emph{mâu thuẫn giá trị/đảo dấu}, \emph{thiếu/mơ hồ đơn vị}, hoặc \emph{sai kỳ báo cáo}. Toàn bộ bản tóm tắt chỉ được chấp nhận khi đúng định dạng 4 mục (250--400 từ), có ít nhất một phát biểu có số và \textbf{100\% phát biểu khớp nguồn}. Hệ thống không tự ý sửa số; ở cấu hình có vòng phản hồi (M4), danh sách lỗi được gửi ngược về BARTpho viết lại tối đa 1 lần, nếu vẫn không đạt sẽ từ chối kèm nhật ký kiểm toán.
+
+Để đánh giá vượt ngoài ROUGE, nhóm triển khai \textbf{bốn phép thử chẩn đoán} (\sourcefile{src/evaluation/probes.py}{mô-đun kiểm thử chẩn đoán}): \textbf{Phép thử 1} đo độ phủ bằng chứng (thu hồi chỉ tiêu, F1 câu trích, tỷ lệ phủ đủ 4 phần bảng BCTC và phủ đủ 4 vai trò tóm tắt); \textbf{Phép thử 2} tách lỗi phát biểu thành Loại A (bỏ sót trích xuất), Loại B (bóp méo khi sinh) và Loại C (đứt ngữ cảnh đơn vị); \textbf{Phép thử 3} trộn thêm 10\%, 25\%, 50\% câu nhiễu để đo độ bền vững; và \textbf{Phép thử 4} sửa giả số liệu đầu vào trên 10 báo cáo (nhân đôi doanh thu, đảo dấu CFO) để chứng minh không học thuộc.
+
+\section{Thực nghiệm}
+\label{sec:experiments}
+
+\subsection{Dữ liệu và kiểm soát chất lượng}
+Từ 360 báo cáo ứng viên (223 từ ViFinQA, 137 từ TiniX, 2020--2025) của doanh nghiệp phi tài chính thuộc rổ VN100 trên sàn HOSE (đã loại ngân hàng, chứng khoán, bảo hiểm), nhóm lọc và chia tuyệt đối theo từng doanh nghiệp (\textbf{0\% trùng lặp công ty giữa ba tập}), tổng hợp tại Bảng~\ref{tab:split}. Tập kiểm thử độc lập gồm 30 báo cáo (\sourcefile{reports/tv4/frozen_test_v2_manifest.json}{bảng kê đóng băng kiểm thử}) do hai thành viên gán nhãn mù đôi độc lập, đối chiếu phân xử và đóng băng mã băm SHA-256 trước khi đánh giá cuối cùng.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}lrrL@{}}
+\toprule
+\textbf{Tập dữ liệu} & \textbf{Cty} & \textbf{BC} & \textbf{Quy trình kiểm định}\\
+\midrule
+Huấn luyện & 54 & 205 & Bán tự động qua cổng kiểm chứng (100\% đạt); kiểm định chéo 15\% đạt 32/32\\
+Hiệu chỉnh & 7 & 32 & Rà soát thủ công toàn bộ (100\% đạt)\\
+Kiểm thử độc lập & 10 & 30 & Gán nhãn mù đôi, phân xử, khóa SHA-256 (\texttt{5ec7f819...})\\
+\bottomrule
+\end{tabularx}
+\caption{Phân chia bộ dữ liệu theo doanh nghiệp (0\% trùng lặp công ty). Mười mã chứng khoán ở tập kiểm thử gồm: CRE, CTR, DGW, DHC, GEG, GMD, HHV, PAN, REE và VCG.}
+\label{tab:split}
+\end{table}
+
+\subsection{Định nghĩa ma trận thực nghiệm (E1--E4 và M0--M5)}
+\label{sec:matrix}
+Nhóm tiến hành hai chuỗi đối chứng tách bạch đóng góp từng thành phần: \textbf{chuỗi trích xuất (E1--E4)} gồm bốn biến thể tăng dần của BiLSTM-Attention so với Lead-$k$ và TextRank (Bảng~\ref{tab:extract}), và \textbf{chuỗi toàn hệ thống (M0--M5)} được định nghĩa tường minh tại Bảng~\ref{tab:configs}.
+
+\begin{table*}[tb]
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}p{0.8cm}p{2.95cm}ccccL@{}}
+\toprule
+\textbf{Mã} & \textbf{Bộ trích xuất câu} & \textbf{Bảng số} & \textbf{Khe chỉ tiêu} & \textbf{Kiểm soát} & \textbf{Viết lại} & \textbf{Mục đích đối chứng}\\
+ & & \textbf{chuẩn hóa} & \textbf{(Fact-Slot)} & \textbf{cấu trúc} & \textbf{(1 lần)} & \\
+\midrule
+\textbf{M0} & Cắt 1.024 token đầu & Không & Không & Không & Không & Mốc cơ sở cắt ngắn đơn giản.\\[1pt]
+\textbf{M1} & Lấy câu đầu (Lead-$k$) & Có & Có & Có & Không & Mốc cơ sở trích xuất theo vị trí.\\[1pt]
+\textbf{M2} & Đồ thị câu (TextRank) & Có & Có & Có & Không & Mốc cơ sở trích xuất không giám sát.\\[1pt]
+\textbf{M3} & BiLSTM-Attention (E4) & Có & Có & Có & Không & \textbf{Cấu hình đề xuất chính.}\\[1pt]
+\textbf{M4} & BiLSTM-Attention (E4) & Có & Có & Có & Có & Đánh giá tác dụng phục hồi lỗi của vòng phản hồi.\\[1pt]
+\textbf{M5} & Bằng chứng chuẩn & Có & Có* & Không & Không & Mốc lý thuyết; kiểm chứng vai trò lớp kiểm soát cấu trúc.\\
+\bottomrule
+\end{tabularx}
+\caption{Định nghĩa sáu cấu hình thực nghiệm M0--M5. Ở M5 (*), hệ thống dùng khe chỉ tiêu số nhưng tắt khe năm và tắt lớp hiện thực hóa kiểm soát cấu trúc để tách riêng vai trò của bằng chứng đầu vào và lớp ràng buộc cấu trúc.}
+\label{tab:configs}
+\end{table*}
+
+Bộ trích xuất BiLSTM-Attention huấn luyện 10 vòng (tốc độ học $10^{-3}$, kích thước lô 4, tích lũy 2 bước), chọn điểm dừng có độ bao phủ cao nhất trên tập hiệu chỉnh. Bộ sinh \texttt{vinai/bartpho-syllable} tinh chỉnh bằng AdamW (tích lũy 8 bước, tối đa 640 token mới, tìm kiếm chùm 4 nhánh): giai đoạn 1 gồm 5 vòng ($2\times 10^{-5}$), giai đoạn 2 gồm 2 vòng ($5\times 10^{-6}$, nhân đôi trọng số lỗi trên các khe chỉ tiêu). Theo \sourcefile{docs/generator/MODEL_CARD.md}{tài liệu cấu hình mô hình}, M3 dùng trọng số giai đoạn 2 (mất mát hiệu chỉnh $0{,}3109$), các cấu hình M0, M1, M2 và M5 chọn trọng số tốt nhất giai đoạn 1; toàn bộ 44 tệp trọng số đều kiểm tra toàn vẹn SHA-256.
+
+\subsection{Kết quả trên tập hiệu chỉnh (32 báo cáo -- Câu hỏi 1)}
+Bảng~\ref{tab:extract} cho thấy so với Lead-$k$ ($F_1 = 1{,}53\%$, $0/32$ đủ 4 phần) và TextRank ($F_1 = 3{,}48\%$, $11/32$), mô hình học có giám sát E1 nhảy vọt lên $29{,}48\%$. Thêm 18 đặc trưng tài chính (E2) tăng $F_1$ thêm $2{,}61$ điểm phần trăm nhưng tạm giảm độ phủ 4 phần ($17 \rightarrow 14$); trọng số căn bậc hai (E3) nâng $F_1$ lên $34{,}47\%$ ($21/32$); và thưởng độ phủ $+0{,}10$ (E4) đạt tốt nhất với \textbf{$R = 35{,}55\%$}, \textbf{$F_1 = 34{,}79\%$} và \textbf{27/32 báo cáo đủ 4 phần}. Trên khâu sinh văn bản tập hiệu chỉnh (Bảng~\ref{tab:gen_val}), \textbf{M3} dẫn đầu nhóm triển khai thực tế ở cả ROUGE-L ($68{,}46\%$), đúng định dạng ($32/32$) và vượt kiểm chứng ($27/32$, ngang mốc bằng chứng chuẩn M5).
+
+\begin{table*}[tb]
+\centering\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+\textbf{Bộ chọn} & \textbf{Mô tả cấu hình / Cải tiến so với hàng trước} & $\boldsymbol{P}$ (\%) & $\boldsymbol{R}$ (\%) & $\boldsymbol{F_1}$ (\%) & \textbf{Đủ 4 phần}\\
+\midrule
+Lead-$k$ & Lấy lần lượt các câu đầu tài liệu & 1,46 & 1,61 & 1,53 & 0/32\\
+TextRank & Xếp hạng đồ thị theo độ tương đồng câu & 3,79 & 3,21 & 3,48 & 11/32\\
+\midrule
+E1 & BiLSTM-Attention chỉ dùng nội dung câu & 29,15 & 29,82 & 29,48 & 17/32\\
+E2 & Bổ sung 18 đặc trưng cấu trúc và tài chính & 32,55 & 31,65 & 32,09 & 14/32\\
+E3 & Giảm trọng số lớp dương theo căn bậc hai ($89{,}98 \rightarrow 9{,}49$) & \textbf{34,08} & 34,86 & 34,47 & 21/32\\
+E4 & Cộng thưởng $+0{,}10$ cho phần bảng BCTC chưa có câu nào & 34,07 & \textbf{35,55} & \textbf{34,79} & \textbf{27/32}\\
+\bottomrule
+\end{tabular*}
+\caption{Kết quả chọn câu dưới giới hạn 1.024 token trên 32 báo cáo hiệu chỉnh (\sourcefile{docs/extractor/EXTRACTOR_EVALUATION.md}{báo cáo thực nghiệm trích xuất}).}
+\label{tab:extract}
+\end{table*}
+
+\begin{table*}[tb]
+\centering\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+\toprule
+& & \multicolumn{3}{c}{\textbf{ROUGE (\%)}} & \multicolumn{2}{c}{\textbf{Số bản đạt}} & \textbf{Trễ TB}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}
+\textbf{Mã} & \textbf{Cấu hình bằng chứng đầu vào} & \textbf{1} & \textbf{2} & \textbf{L} & \textbf{Định dạng} & \textbf{Kiểm chứng} & \textbf{(s/bản)}\\
+\midrule
+M0 & Cắt ngắn 1.024 token đầu & 49,95 & 33,90 & 37,44 & 28/32 & 0/32 & 10,62\\
+M1 & Lấy câu đầu (Lead-$k$) + Bảng số & 70,76 & 63,23 & 64,71 & 30/32 & 26/32 & 8,01\\
+M2 & Đồ thị câu (TextRank) + Bảng số & 68,33 & 61,24 & 62,60 & 29/32 & 23/32 & 7,62\\
+\textbf{M3} & \textbf{BiLSTM-Attention (E4) + Bảng số} & \textbf{76,29} & \textbf{67,45} & \textbf{68,46} & \textbf{32/32} & \textbf{27/32} & 7,99\\
+\midrule
+M5 & Bằng chứng chuẩn (mốc lý thuyết) & 92,47 & 90,94 & 91,70 & 32/32 & 27/32 & 8,47\\
+\bottomrule
+\end{tabular*}
+\caption{Kết quả sinh văn bản trên 32 báo cáo hiệu chỉnh (\sourcefile{docs/generator/validation_submission.csv}{bảng tổng hợp tập hiệu chỉnh}; bản sai định dạng tính ROUGE = 0).}
+\label{tab:gen_val}
+\end{table*}
+
+\subsection{Kết quả chính thức trên 30 báo cáo kiểm thử độc lập (Câu hỏi 2 \& 3)}
+Bảng~\ref{tab:gold30} và Bảng~\ref{tab:probes} tổng hợp kết quả chính thức trên 30 báo cáo của 10 doanh nghiệp chưa gặp khi huấn luyện (\sourcefile{artifacts/gold30-results-extracted/artifacts/gold-test-30-matrix/ablation_metrics_full.json}{tệp tổng hợp kiểm thử}, \sourcefile{artifacts/gold30-results-extracted/artifacts/gold-test-30-matrix/tv5_batch_summary.md}{báo cáo chẩn đoán} và \sourcefile{artifacts/gold30-results-extracted/reports/tv4/probe3_probe4_report.json}{báo cáo nhiễu và biến đổi số liệu}).
+
+\begin{table*}[tb]
+\centering\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrrrr@{}}
+\toprule
+\textbf{Cấu hình} & \textbf{R-1} & \textbf{R-2} & \textbf{R-L} & \textbf{BERT} & \textbf{Định dạng} & \textbf{Đúng số} & \textbf{Không nguồn} & \textbf{Từ chối} & \textbf{Trễ (s)}\\
+\midrule
+M0 (Cắt đầu) & 43,29 & \textbf{19,60} & 24,52 & 74,61 & 93,33 & 0,22 & 18,12 & 100,00 & 11,14\\
+M1 (Lead-$k$) & 44,10 & 18,47 & 28,30 & 76,12 & 93,33 & \textbf{100,00} & \textbf{0,00} & 6,67 & 14,94\\
+M2 (TextRank) & 44,33 & 18,67 & 28,27 & 76,15 & 93,33 & \textbf{100,00} & \textbf{0,00} & 6,67 & 15,24\\
+\textbf{M3 (BiLSTM)} & \textbf{44,73} & 19,25 & \textbf{28,35} & \textbf{76,22} & \textbf{93,33} & \textbf{100,00} & \textbf{0,00} & \textbf{6,67} & 17,36\\
+M4 (M3 + Viết lại) & \textbf{44,73} & 19,25 & \textbf{28,35} & \textbf{76,22} & \textbf{93,33} & \textbf{100,00} & \textbf{0,00} & \textbf{6,67} & 17,74\\
+\midrule
+M5 (Mốc chuẩn*) & 32,27 & 16,58 & 19,65 & 49,39 & 60,00 & 97,64 & 0,20 & 63,33 & 8,15\\
+\bottomrule
+\end{tabular*}
+\caption{Kết quả đối chứng M0--M5 trên 30 báo cáo kiểm thử độc lập (đơn vị \% trừ Trễ tính bằng giây/báo cáo; chấm chặt ROUGE và BERTScore bằng 0 cho bản sai định dạng). (*) M5 tắt khe năm và lớp hiện thực hóa kiểm soát cấu trúc.}
+\label{tab:gold30}
+\end{table*}
+
+\begin{table*}[tb]
+\centering\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+\textbf{Cấu hình} & \textbf{Thu hồi chỉ tiêu} & \textbf{F1 câu trích} & \textbf{Phủ 4 phần BCTC} & \textbf{Phủ 4 vai trò} & \textbf{Số phát biểu} & \textbf{Lỗi phát biểu (A/B/C)}\\
+\midrule
+M1 (Lead-$k$) & 92,86 & 1,01 & 0,00 & 0,00 & 642 & 0 (0/0/0)\\
+M2 (TextRank) & 92,86 & 0,00 & 13,33 & 0,00 & 656 & 0 (0/0/0)\\
+\textbf{M3 (BiLSTM)} & \textbf{92,86} & \textbf{2,56} & \textbf{70,00} & \textbf{6,67} & \textbf{696} & \textbf{0 (0/0/0)}\\
+M4 (M3 + Viết lại) & 92,86 & 2,56 & 70,00 & 6,67 & 696 & 0 (0/0/0)\\
+M5 (Mốc chuẩn*) & 100,00 & 100,00 & 0,00 & 13,33 & 509 & 12 (8,3\% / 91,7\% / 0\%)\\
+\bottomrule
+\end{tabular*}
+\caption{Kết quả Phép thử chẩn đoán 1 (độ phủ bằng chứng, \%) và Phép thử chẩn đoán 2 (phân loại nguồn gốc lỗi A/B/C) trên 30 báo cáo kiểm thử độc lập.}
+\label{tab:probes}
+\end{table*}
+
+Bốn kết luận thực nghiệm then chốt rút ra trực tiếp từ hai bảng trên và hai phép thử bền vững/trung thực:
+\begin{itemize}
+  \item \textbf{M0 sụp đổ hoàn toàn về độ trung thực:} Dù đạt ROUGE-1 $43{,}29\%$ và BERTScore $74{,}61\%$ nhờ văn phong giống mẫu, M0 chỉ khớp \textbf{0,22\%} số liệu, bịa tới \textbf{18,12\%} phát biểu không nguồn và bị từ chối \textbf{30/30 (100\%)} --- chứng minh đánh giá BCTC chỉ bằng ROUGE/BERTScore là cực kỳ rủi ro.
+  \item \textbf{M3 dẫn đầu toàn diện:} Cao nhất về ROUGE-1 ($44{,}73\%$), ROUGE-L ($28{,}35\%$), BERTScore ($76{,}22\%$), sinh nhiều phát biểu chính xác nhất ($696$ so với $642$ ở M1 và $656$ ở M2), đạt \textbf{100\% chính xác số}, \textbf{0\% không nguồn}, \textbf{28/30 (93,33\%)} chấp nhận (9/10 công ty đạt 3/3 năm) và phủ đủ 4 phần bảng BCTC ở \textbf{70,00\%} báo cáo (gấp \textbf{5,25 lần} TextRank $13{,}33\%$ và vượt tuyệt đối Lead-$k$ $0\%$). Tỷ lệ phủ 4 vai trò chỉ đạt $6{,}67\%$ do BCTC kiểm toán gốc rất hiếm câu giải trình nguyên nhân.
+  \item \textbf{M5 khẳng định vai trò thiết yếu của lớp kiểm soát cấu trúc:} Dù nhận bằng chứng chuẩn (thu hồi 100\%), do tắt lớp hiện thực hóa cấu trúc và khe năm, có tới \textbf{12/30} bản bị sai/thiếu nhãn 4 mục làm ROUGE-L tụt còn $19{,}65\%$; trên 18 bản hợp lệ vẫn phát sinh 12 phát biểu lỗi ($91{,}7\%$ thuộc lỗi bóp méo khi sinh).
+  \item \textbf{Phép thử 3 \& 4 bác bỏ hoàn toàn nghi ngờ học thuộc:} Trộn thêm tới \textbf{50\% câu nhiễu} ($0\%, 10\%, 25\%, 50\%$), hệ thống vẫn giữ nguyên \textbf{100\% chính xác số} và \textbf{0\% không nguồn} (Phép thử 3). Khi sửa giả số liệu đầu vào trên 10 báo cáo (nhân đôi doanh thu, đảo dấu CFO), đầu ra cập nhật đúng theo số mới ở \textbf{10/10 mẫu (100\%)} (Phép thử 4).
+\end{itemize}
+
+Lưu ý hai khác biệt thang đo so với tập hiệu chỉnh: (i) ROUGE-L trên tập kiểm thử thấp hơn tập hiệu chỉnh ($28{,}35\%$ so với $68{,}46\%$) không do quá khớp mà do chuyển dịch văn phong bản tham chiếu (chuẩn hóa đồng nhất ở tập hiệu chỉnh so với người viết tự do mù đôi ở tập kiểm thử), được xác nhận qua BERTScore vẫn đạt $76{,}22\%$ và tỷ lệ vượt kiểm chứng còn tăng từ $84{,}38\%$ lên $93{,}33\%$; (ii) F1 câu trích ở Bảng~\ref{tab:probes} ($2{,}56\%$) đo khớp cứng theo mã định danh câu trong khi cùng chỉ tiêu xuất hiện ở nhiều bảng/trang, nên độ phủ 4 phần bảng BCTC ($70{,}00\%$) và thu hồi chỉ tiêu ($92{,}86\%$) phản ánh chính xác hơn hiệu quả trích xuất.
+
+\section{Phân tích sâu và ví dụ đối chứng thực tế}
+\label{sec:analysis}
+
+\subsection{Ví dụ đối chứng trên báo cáo CRE năm 2021: M0 so với M3}
+Đối chiếu trực tiếp trên báo cáo hợp nhất năm 2021 của Công ty Cổ phần Bất động sản Thế Kỷ (mã chứng khoán CRE; doanh thu thuần thực tế 5.597,58 tỷ, LNST 450,46 tỷ, CFO $-376{,}09$ tỷ; toàn văn M3 xem Phụ lục~\ref{app:case_cre}):
+\begin{itemize}
+  \item \textbf{Đầu ra M0 (bị từ chối):} Không thấy bảng BCTC trong 1.024 token đầu, M0 sinh: \emph{``Báo cáo hợp nhất năm 2021 của \textbf{Vietjet} ghi nhận doanh thu thuần là \textbf{7.046,36 tỷ đồng}... Lợi nhuận sau thuế ở mức \textbf{1.151,36 triệu đồng}... Lưu giữ tiền thuần hợp nhất trong năm ở mức \textbf{2.816,36 đồng}... Chi phí quản lý doanh nghiệp tăng mạnh do giá nguyên liệu đầu vào tăng... Tổng nợ vay vượt nợ vay...''}. Số bịa 7.046,36 tỷ lặp y hệt trên báo cáo năm 2022 của cả GMD và VCG, chứng tỏ mô hình chỉ lặp lại mẫu học thuộc.
+  \item \textbf{Đầu ra M3 (được chấp nhận, 367 từ, 25/25 phát biểu khớp nguồn):} Đủ 4 mục, khớp từng con số về ô nguồn (5.597,58 tỷ tại ô trang 8 bảng 1 hàng 4 cột 3; tăng trưởng 164,35\%; CFO $-376{,}09$ tỷ; LNST 450,46 tỷ), trung thực báo chưa đủ bằng chứng giải trình nguyên nhân và chỉ ra đúng hai rủi ro định lượng: CFO âm thấp hơn LNST, cùng hàng tồn kho tăng từ $31{,}84$ lên $501{,}89$ tỷ đồng.
+\end{itemize}
+
+\subsection{Vì sao M1--M4 cùng đạt 28/30 và M4 viết lại phục hồi 0/2? (Câu hỏi 4)}
+Kiểm tra trực tiếp tệp dự đoán của M1--M4 làm rõ cả hai chiều của tỷ lệ 28/30 (93,33\%):
+
+\paragraph{Chiều đạt 28/30 (không đồng nghĩa đầu ra giống nhau).}
+Cả M1--M4 dùng chung bảng số liệu chuẩn hóa (giống hệt nhau 30/30 báo cáo) và cùng bật khe chỉ tiêu kết hợp lớp kiểm soát cấu trúc nên mọi bản đúng khung 250--400 từ đều khớp số 100\%. Tuy vậy, \textbf{24/30 báo cáo có nội dung văn bản khác nhau giữa M1, M2 và M3}: ngữ cảnh câu giàu thông tin hơn từ BiLSTM-Attention giúp M3 đề cập nhiều chỉ tiêu cốt lõi hơn (696 phát biểu so với 642 ở M1 và 656 ở M2), kéo theo cả ROUGE và BERTScore của M3 đều cao hơn M1 và M2.
+
+\paragraph{Chiều không đạt 2/30 và giới hạn vòng viết lại ở M4.}
+Hai báo cáo bị từ chối ở cả bốn cấu hình đều thuộc mã chứng khoán DHC (hai năm 2022 và 2023). Cả hai \textbf{không sai bất kỳ con số nào}, mà bị chặn ở ngưỡng độ dài tối thiểu. Hai báo cáo này chỉ bóc được 29 bản ghi và \textbf{thiếu đồng thời 4 chỉ tiêu lõi}: LNST, biên lợi nhuận ròng, CFO và tổng nợ vay (chỉ có nợ vay ngắn hạn, thiếu nợ vay dài hạn). Mô phỏng trực tiếp trên lớp hiện thực hóa chứng minh rằng \textbf{ngay cả khi bộ giải mã nhắc đủ cả 13/13 chủ đề}, độ dài tối đa có thể sinh cho cả hai báo cáo DHC năm 2022 và 2023 chỉ đạt đúng \textbf{248 từ} --- thiếu đúng 2 từ so với ngưỡng cứng 250 từ. Ở M4, vòng viết lại thực sự đã kích hoạt \textbf{2/2 lần}, nhưng không thể vượt trần 248 từ vì vừa dùng tìm kiếm chùm tất định (4 nhánh, không ép độ dài tối thiểu) vừa gặp nút cổ chai của lớp hiện thực hóa khi 4 chỉ tiêu lõi vắng mặt từ khâu đọc bảng, trong khi các chỉ tiêu phụ đã có sẵn (nợ vay ngắn hạn, phải thu ngắn/dài hạn, tăng trưởng hàng tồn kho) chưa được đưa vào tập câu hiện thực hóa.
+
+\subsection{Độ nhạy ngưỡng sai số và ảnh hưởng của khâu đọc bảng}
+\label{sec:sensitivity}
+Để kiểm tra lỗi tinh vi có thể bị bỏ lọt, nhóm thử 7 biến thể trên ô doanh thu thuần hợp nhất năm 2024 của FPT (\texttt{p13-t1-r4-c3}, $62.848{,}79$ tỷ đồng) với ngưỡng tương đối $1\%$ và $0{,}1\%$ (Bảng~\ref{tab:test}). Giá trị mã 01 ($62.962{,}65$ tỷ) chỉ cao hơn mã 10 khoảng $0{,}18\%$ nhưng chênh tới gần \textbf{114 tỷ đồng}; ngưỡng mặc định $1\%$ bỏ lọt lỗi chọn nhầm dòng này, trong khi hạ xuống $0{,}1\%$ chặn được ngay mà vẫn chấp nhận câu gốc làm tròn $0{,}01$ tỷ.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}Lll@{}}
+\toprule
+\textbf{Nội dung thử (FPT 2024)} & \textbf{Ngưỡng 1\%} & \textbf{Ngưỡng 0,1\%}\\
+\midrule
+Câu gốc (62.848,79 tỷ) & Đạt & Đạt\\
+Đổi tỷ thành triệu & Sai số liệu & Sai số liệu\\
+Đổi năm thành 2023 & Sai kỳ & Sai kỳ\\
+Bỏ đơn vị tiền & Thiếu đơn vị & Thiếu đơn vị\\
+Ghi 62.962,65 tỷ (nhầm mã 01) & \textbf{Đạt (lọt)} & \textbf{Sai số liệu}\\
+Ghi 63.500 tỷ & Sai số liệu & Sai số liệu\\
+Lãi vay 100 tỷ (không nguồn) & Thiếu căn cứ & Thiếu căn cứ\\
+\bottomrule
+\end{tabularx}
+\caption{Kiểm tra độ nhạy ngưỡng sai số trên 7 biến thể của ô doanh thu thuần FPT 2024.}
+\label{tab:test}
+\end{table}
+
+Bên cạnh đó, đợt rà soát và hiệu chỉnh quy tắc đọc bảng trên tập hiệu chỉnh (\sourcefile{docs/extractor/FACT_CORRECTION_REPORT.md}{báo cáo hiệu chỉnh đọc bảng}) --- phân biệt rõ dòng tổng với dòng thành phần và siết nhận diện mã 20 của LCTT --- đã nâng số chỉ tiêu khớp đồng thời giá trị và đơn vị từ \textbf{257/438 (58,7\%)} lên \textbf{430/438 (98,2\%)} (Bảng~\ref{tab:source}). Tương tự, \sourcefile{docs/generator/FINETUNE_EXPERIMENT_REPORT.md}{nhật ký phân tích lỗi tinh chỉnh} ghi nhận ở giai đoạn 2 của M2, 12 bản giảm trạng thái đều do thiếu bản ghi chi phí lãi vay ở bảng nguồn, khẳng định khâu bóc bảng là nền tảng quyết định toàn chuỗi.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}Lrr@{}}
+\toprule
+\textbf{Chỉ tiêu đối chiếu (tập hiệu chỉnh)} & \textbf{Trước sửa} & \textbf{Sau sửa}\\
+\midrule
+Tổng các khoản phải thu & 0/29 & 27/29\\
+Các khoản phải thu ngắn hạn & 0/30 & 29/30\\
+Dòng tiền kinh doanh (CFO) & 23/32 & 31/32\\
+\midrule
+\textbf{Tổng tất cả khoản tiền được xét} & \textbf{257/438} & \textbf{430/438}\\
+\bottomrule
+\end{tabularx}
+\caption{Hiệu quả chuẩn hóa quy tắc đọc bảng trên tập hiệu chỉnh (khớp đồng thời giá trị và đơn vị).}
+\label{tab:source}
+\end{table}
+
+\section{Kết luận, hạn chế và hướng phát triển}
+Nhóm đã xây dựng và kiểm định đầy đủ hệ thống tóm tắt BCTC tiếng Việt hai giai đoạn chạy cục bộ (BiLSTM-Attention, BARTpho gắn khe chỉ tiêu kết hợp lớp hiện thực hóa kiểm soát cấu trúc và cổng kiểm chứng \texttt{Decimal}) cùng bốn phép thử chẩn đoán trên dữ liệu tách biệt hoàn toàn theo doanh nghiệp. Trên 30 báo cáo kiểm thử độc lập, cấu hình \textbf{M3} dẫn đầu ở ROUGE-L ($28{,}35\%$), BERTScore ($76{,}22\%$) và độ phủ đủ 4 phần bảng BCTC ($70{,}00\%$), đạt \textbf{100\% chính xác số liệu}, \textbf{0\% phát biểu không nguồn}, \textbf{28/30 bản vượt kiểm chứng}, bền vững dưới 50\% câu nhiễu và đạt \textbf{10/10 trung thực} trước phép biến đổi giả số liệu. Mã nguồn đầy đủ và hướng dẫn tái lập công khai tại \url{https://github.com/Longkyoladn/BTL_NLP-}.
+
+Năm hạn chế thực tế và hướng cải tiến trực tiếp gồm: (1) khắc phục trần 248 từ trên báo cáo thiếu chỉ tiêu lõi (mã DHC năm 2022--2023) bằng cách bổ sung quy tắc bóc bảng cho bố cục đặc thù, mở rộng lớp hiện thực hóa tận dụng các chỉ tiêu phụ sẵn có và điều chỉnh chiến lược sinh khi M4 viết lại lỗi độ dài; (2) tích hợp thêm công văn giải trình biến động lợi nhuận và báo cáo thường niên để nâng tỷ lệ phủ vai trò nguyên nhân ($6{,}67\%$); (3) khớp mã dòng trước và siết sai số kiểm chứng theo đúng độ chính xác thập phân hiển thị thay vì ngưỡng cố định $1\%$; (4) mở rộng từ điển đồng nghĩa song ngữ Việt--Anh và quy tắc đọc dấu phân cách số theo ngôn ngữ từng bảng cho BCTC song ngữ; và (5) hoàn tất chấm điểm mù bốn tiêu chí của chuyên gia theo \sourcefile{docs/guidelines/BLIND_HUMAN_EVAL_GUIDE.md}{quy trình đánh giá mù}.
+
+\section*{Đóng góp của thành viên}
+Theo \sourcefile{docs/guidelines/TEAM_ALLOCATION.md}{kế hoạch phân công}, mỗi thành viên phụ trách 20\% khối lượng kỹ thuật và cùng tham gia gán nhãn mù đôi, kiểm tra chéo tập kiểm thử độc lập 30 báo cáo.
+
+\begin{center}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}p{3.45cm}L@{}}
+\toprule
+\textbf{Thành viên} & \textbf{Nhiệm vụ chính}\\
+\midrule
+\tvA & Thu thập dữ liệu, bóc bảng \texttt{Decimal}, chuẩn hóa cấu trúc và bàn giao dữ liệu.\\[2pt]
+\tvB & Xây dựng bộ chọn câu BiLSTM-Attention, 18 đặc trưng tài chính và đánh giá trích xuất.\\[2pt]
+\tvC & Tinh chỉnh BARTpho, thiết kế khe chỉ tiêu, lớp kiểm soát cấu trúc và đối chứng M0--M5.\\[2pt]
+\tvD & Xây dựng cổng kiểm chứng \texttt{Decimal}, bốn phép thử chẩn đoán và khóa tập kiểm thử 30 báo cáo.\\[2pt]
+\tvE & Tích hợp hệ thống đầu--cuối, tự động hóa ma trận thực nghiệm, kiểm thử tự động và đóng gói.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\bibliography{references}
+\appendix
+\input{appendix}
+\end{document}
