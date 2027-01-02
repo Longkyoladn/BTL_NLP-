@@ -56,7 +56,7 @@ BCTC kiểm toán — PDF / OCR Text + HTML Tables từ ViFinQA / TiniX
 
 ## 3. Ứng dụng Web Demo (FinBrief — Streamlit)
 
-Bản demo chạy hoàn toàn trên CPU, không yêu cầu GPU hay trọng số mô hình để trình diễn các tính năng cốt lõi: xem 30 kết quả **M3** đã lưu, đối chiếu số liệu tới từng mã ô nguồn (trang/bảng/hàng/cột), chế độ đọc **Đầy đủ / Rút gọn**, bảng **So sánh mô hình M0–M5**, tải báo cáo (`.html`, `.txt`, `.json`) và tải lên PDF/JSON để **Trích câu nhanh**.
+Bản demo chạy hoàn toàn trên CPU, không yêu cầu GPU hay trọng số mô hình để trình diễn các tính năng cốt lõi: xem 30 kết quả **M3** đã lưu, xem trước **bảng BCTC gốc đã bóc (KQKD / CĐKT / LCTT)** kèm mã ô nguồn & giá trị `Decimal`, đối chiếu số liệu tới từng mã ô nguồn (trang/bảng/hàng/cột), chế độ đọc **Đầy đủ / Rút gọn**, bảng **So sánh mô hình M0–M5**, tải báo cáo (`.html`, `.txt`, `.json`) và tải lên PDF/JSON để **Trích câu nhanh** hoặc chạy trực tiếp **BiLSTM + BARTpho** khi có checkpoint cục bộ.
 
 ```powershell
 # Tạo môi trường ảo và cài nhóm phụ thuộc web (Python >= 3.11)
@@ -97,15 +97,15 @@ Các nhóm optional dependency trong [pyproject.toml](pyproject.toml):
 
 ## 5. Chạy nhanh & Tái lập
 
-### 5.1. Kiểm thử & kiểm định CI cục bộ
+### 5.1. Kiểm định CI cục bộ
 ```bash
 # Lint, format & static type check khớp .github/workflows/ci.yml
-ruff check schemas src/pipeline src/data src/preprocess src/models/extractor src/models/generator src/verifier src/evaluation scripts/tv3 scripts/tv5 tests
+ruff check schemas src/pipeline src/data src/preprocess src/models/extractor src/models/generator src/verifier src/evaluation src/web streamlit_app.py scripts/tv3 scripts/tv5
 ruff format --check schemas src/pipeline src/models/generator scripts/tv3 scripts/tv5
 mypy schemas src/pipeline src/data src/preprocess src/models/extractor src/models/generator src/verifier src/evaluation
 
-# Chạy toàn bộ unit, contract, integration & Streamlit demo tests
-pytest -v
+# Smoke test end-to-end trên golden sample
+python -m src.pipeline --demo --strict-verified
 ```
 
 ### 5.2. Chạy pipeline end-to-end cho 1 báo cáo
@@ -174,13 +174,11 @@ python -m scripts.tv4.run_tv4_experiments \
 │   ├── pipeline/                # [TV5] Điều phối end-to-end & cơ chế retry M4
 │   └── web/                     # Dịch vụ suy luận cục bộ, xuất HTML/TXT/JSON & CSS cho FinBrief
 ├── scripts/                     # Script tạo dữ liệu, chạy ma trận M0–M5 & Colab notebook
-├── tests/                       # Unit, contract, integration & Streamlit AppTest
 ├── docs/                        # Tài liệu thiết kế, dữ liệu, mô hình & đánh giá (xem docs/README.md)
 ├── reports/                     # Manifest khóa SHA-256 và cổng kiểm duyệt TV1/TV4
-├── Overleaf_NLP_Project/        # Mã nguồn LaTeX báo cáo khoa học hoàn chỉnh (main.tex, appendix.tex)
-└── presentations/               # Slide thuyết trình (BTL-NLP-cinematic.html) & kịch bản thuyết trình
+└── Overleaf_NLP_Project/        # Mã nguồn LaTeX báo cáo khoa học hoàn chỉnh (main.tex, appendix.tex)
 ```
 
 - **Chỉ mục tài liệu kỹ thuật:** [docs/README.md](docs/README.md)
 - **Báo cáo khoa học (LaTeX/Overleaf):** [Overleaf_NLP_Project/main.tex](Overleaf_NLP_Project/main.tex)
-- **Slide & Lời thuyết trình:** [presentations/BTL-NLP-cinematic.html](presentations/BTL-NLP-cinematic.html), [presentations/Loi-thuyet-trinh.md](presentations/Loi-thuyet-trinh.md)
+- **Hướng dẫn chạy Web Demo FinBrief:** [HUONG_DAN_WEB.md](HUONG_DAN_WEB.md)

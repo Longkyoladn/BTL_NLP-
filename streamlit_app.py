@@ -28,6 +28,7 @@ from src.web.service import (
     ROOT,
     ReportError,
     available_models,
+    document_context,
     extract_preview,
     read_document,
     run_model,
@@ -57,6 +58,17 @@ SAVED = "M3 · Kết quả đã lưu"
 @st.cache_data(show_spinner=False)
 def load_samples():
     return samples()
+
+
+@st.cache_data(show_spinner=False)
+def load_sample_tables(key):
+    if not INPUTS.is_file():
+        return []
+    try:
+        doc = read_document(sample_bytes(key))
+        return document_context(doc)["primary_tables"]
+    except Exception:
+        return []
 
 
 @st.dialog("So sánh mô hình", width="large")
@@ -156,6 +168,7 @@ def source_panel(records):
         if not f:
             st.session_state.pop("result", None)
             st.session_state.pop("current", None)
+            st.session_state.pop("upload_ctx", None)
             return None
         pdf = f.name.lower().endswith(".pdf")
         if pdf:
@@ -180,11 +193,24 @@ def source_panel(records):
             )
         if "M3" not in choices:
             st.caption("M3 cho tệp mới cần đủ trọng số BiLSTM và BARTpho M3.")
-        tag = (hashlib.sha256(f.getbuffer()).hexdigest(), company, year, scope, choice)
+        digest = hashlib.sha256(f.getbuffer()).hexdigest()
+        tag = (digest, company, year, scope, choice)
+        ctx_key = (digest, pdf, company, year, scope)
+        if not pdf and st.session_state.get("upload_ctx_key") != ctx_key:
+            try:
+                parsed = read_document(f.getvalue(), False, company, year, scope)
+                st.session_state.upload_ctx = document_context(parsed)
+                st.session_state.upload_ctx_key = ctx_key
+            except ReportError:
+                st.session_state.pop("upload_ctx", None)
+                st.session_state.pop("upload_ctx_key", None)
 
     if tag != st.session_state.get("current"):
         st.session_state.current = tag
         st.session_state.pop("result", None)
+    if action == "Báo cáo mẫu":
+        st.session_state.pop("upload_ctx", None)
+        st.session_state.pop("upload_ctx_key", None)
     if choice == "saved":
         if INPUTS.is_file():
             st.download_button(
@@ -215,6 +241,7 @@ def source_panel(records):
                             "nhanh hoặc dùng JSON đã chuẩn hóa."
                         )
                 output = infer(doc, choice, bundle)
+                output["source_tables"] = document_context(doc)["primary_tables"]
                 if doc.get("processing_status") == "partial":
                     output["partial"] = True
                 st.session_state.result = output
@@ -251,8 +278,44 @@ def downloads(result, brief):
             )
 
 
+def render_source_tables(tables, expanded=False):
+    if not tables:
+        return
+    with st.expander("Xem bảng BCTC gốc đã bóc (mã ô & Decimal)", expanded=expanded):
+        st.caption(
+            "Mỗi ô bảng tài chính được khôi phục lưới hàng/cột, gắn mã vị trí p{trang}-t{bảng}-r{hàng}-c{cột} "
+            "và chuẩn hóa bằng số học Decimal trước khi đưa vào mô hình."
+        )
+        for t in tables:
+            st.markdown(f"**{t['label']}** · `{t['table_id']}` · Trang {t['page']}")
+            st.dataframe(t["rows"], hide_index=True, width="stretch")
+
+
+def render_upload_context(ctx):
+    year = ctx["period_end"][:4]
+    scope = {"annual_consolidated": "Hợp nhất", "annual_separate": "Riêng lẻ"}.get(
+        ctx.get("report_type"), "Báo cáo năm"
+    )
+    sents = f"{ctx['sentences']:,}".replace(",", ".")
+    st.html(
+        f'<div class="line"><div class="doc-title">{esc(ctx["company_id"])} · {esc(year)}</div>'
+        f'<span class="badge">Đã nạp ngữ cảnh tài liệu</span></div>'
+        f'<div class="meta">{scope} &nbsp;·&nbsp; {ctx["pages"]} trang &nbsp;·&nbsp; '
+        f'{sents} câu &nbsp;·&nbsp; {ctx["tables_total"]} bảng &nbsp;·&nbsp; '
+        f'{ctx["facts_count"]} chỉ tiêu cốt lõi (Decimal)</div>'
+    )
+    st.info(
+        "Đã bóc cấu trúc văn bản và lưới bảng tài chính đầu vào. "
+        "Chọn **M3 · BiLSTM + BARTpho** ở cột trái rồi nhấn **Tạo bản tóm tắt** để chạy trực tiếp."
+    )
+    render_source_tables(ctx.get("primary_tables"), expanded=True)
+
+
 def render(result):
     if not result:
+        if ctx := st.session_state.get("upload_ctx"):
+            render_upload_context(ctx)
+            return
         if st.session_state.get("current") and len(st.session_state.current) == 2:
             st.info(
                 "Nhấn Tạo bản tóm tắt để chạy mô hình trên báo cáo đã chọn. "
@@ -329,10 +392,14 @@ def render(result):
             st.info("Bản này chưa có kết quả kiểm chứng số liệu.")
     with evidence:
         st.caption("Câu và vị trí trong tài liệu đầu vào. Số trang OCR có thể khác trang in.")
+        src_tables = result.get("source_tables") or (
+            load_sample_tables(result["sample_key"]) if result.get("sample_key") else []
+        )
+        render_source_tables(src_tables, expanded=False)
         if bundle.get("facts"):
             from src.web.report import fact_text
 
-            with st.expander("Xem bảng số liệu trích xuất"):
+            with st.expander("Xem bảng số liệu trích xuất (Decimal & mã ô nguồn)"):
                 st.dataframe(
                     [
                         {

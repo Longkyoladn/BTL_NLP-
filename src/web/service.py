@@ -45,6 +45,91 @@ def sample_bytes(key):
         return archive.read(f"processed/test/{key}.json")
 
 
+_SECTION_ORDER = ("income_statement", "balance_sheet", "cash_flow_statement")
+_SECTION_LABELS = {
+    "income_statement": "Kết quả kinh doanh (KQKD)",
+    "balance_sheet": "Bảng cân đối kế toán (CĐKT)",
+    "cash_flow_statement": "Lưu chuyển tiền tệ (LCTT)",
+}
+
+
+def primary_tables(doc, max_rows=14):
+    """Extract readable primary BCTC tables with raw values, cell IDs and Decimal values."""
+    year = str(doc.get("period_end") or "")[:4]
+    prev = str(int(year) - 1) if year.isdigit() else ""
+    cur_p = f"{year}-FY" if year else ""
+    prev_p = f"{prev}-FY" if prev else ""
+    grouped = {k: [] for k in _SECTION_ORDER}
+    for table in doc.get("tables") or []:
+        sec = table.get("section_type")
+        if sec not in grouped:
+            continue
+        by_row: dict[int, dict[str, dict]] = {}
+        for cell in table.get("cells") or []:
+            period = cell.get("period")
+            if period in (cur_p, prev_p) and cell.get("normalized_value") is not None:
+                by_row.setdefault(cell["row_index"], {})[period] = cell
+        rows = []
+        for r_idx in sorted(by_row):
+            pair = by_row[r_idx]
+            cur = pair.get(cur_p)
+            prv = pair.get(prev_p)
+            anchor = cur or prv
+            if not anchor:
+                continue
+            label = " ".join(str(anchor.get("row_label") or "").split())
+            if not label:
+                continue
+            unit = anchor.get("normalized_unit") or anchor.get("raw_unit") or ""
+            dec = f"{cur['normalized_value']} {unit}".strip() if cur else "—"
+            rows.append(
+                {
+                    "Mã ô nguồn": anchor["cell_id"],
+                    "Chỉ tiêu": label,
+                    f"Năm {year} (gốc)": cur["raw_text"] if cur else "—",
+                    f"Năm {prev} (gốc)": prv["raw_text"] if prv else "—",
+                    "Chuẩn hóa Decimal": dec,
+                }
+            )
+            if len(rows) >= max_rows:
+                break
+        if rows:
+            grouped[sec].append(
+                {
+                    "table_id": table["table_id"],
+                    "page": table["page"],
+                    "section": sec,
+                    "label": _SECTION_LABELS[sec],
+                    "rows": rows,
+                }
+            )
+    selected = []
+    for sec in _SECTION_ORDER:
+        if grouped[sec]:
+            selected.append(grouped[sec][0])
+    return selected
+
+
+def document_context(doc):
+    """Summarize parsed structure (pages, sentences, tables, canonical Decimal facts)."""
+    from src.models.extractor.evidence import canonical_source_facts
+
+    try:
+        facts = canonical_source_facts(doc) if doc.get("tables") else []
+    except (KeyError, ValueError, TypeError, AttributeError, ArithmeticError):
+        facts = []
+    return {
+        "company_id": doc.get("company_id") or "Báo cáo",
+        "period_end": str(doc.get("period_end") or ""),
+        "report_type": doc.get("report_type"),
+        "pages": len(doc.get("pages") or []),
+        "sentences": len(doc.get("sentences") or []),
+        "tables_total": len(doc.get("tables") or []),
+        "facts_count": len(facts),
+        "primary_tables": primary_tables(doc),
+    }
+
+
 def read_document(data: bytes, pdf=False, company="", year=0, scope="consolidated"):
     if not data or len(data) > LIMIT:
         raise ReportError("Chọn một tệp có dữ liệu, tối đa 30 MB.")
