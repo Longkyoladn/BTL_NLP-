@@ -1,0 +1,20 @@
+[theme]
+base = "light"
+primaryColor = "#087762"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f8f7"
+textColor = "#193543"
+borderColor = "#dce7e4"
+baseRadius = "medium"
+
+[server]
+address = "127.0.0.1"
+maxUploadSize = 30
+headless = true
+fileWatcherType = "none"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

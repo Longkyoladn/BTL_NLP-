@@ -1,0 +1,56 @@
+.stApp{background:linear-gradient(180deg,#f0f8f5 0,#f6f9f8 345px);color:#193543}
+header[data-testid=stHeader]{display:none}
+.stMainBlockContainer{max-width:1240px;padding:20px 40px 60px}
+.stApp, .stApp button, .stApp input,.stApp p, .stApp h1, .stApp h3{font-family:"Segoe UI",Arial,sans-serif}
+.st-key-top{padding-bottom:15px;border-bottom:1px solid #d7e7e0}
+.brand{display:flex;align-items:center;gap:10px;font-size:23px;font-weight:750;color:#103e35;letter-spacing:-.9px}
+.logo{display:flex;align-items:flex-end;justify-content:center;gap:3px;background:#087762;border-radius:10px;width:35px;height:35px;padding-bottom:8px}
+.logo i{display:block;width:4px;height:14px;border-radius:4px;background:white}
+.logo i:first-child{height:9px;background:#a3eab9}
+.logo i:last-child{height:20px}
+.hero{padding:12px 0 15px}
+.hero h1{font-size:clamp(28px,2.7vw,38px);line-height:1.24;font-weight:700;letter-spacing:-1.1px;margin:0 0 8px;color:#173944;padding:0}
+.hero p,.meta{color:#57706e;font-size:16px;margin:0}
+.st-key-source,.st-key-report{background:#fff;border:1px solid #deebe6!important;box-shadow:0 5px 20px #24463d06;border-radius:18px!important}
+.st-key-source{padding:22px!important}
+.st-key-report{padding:26px 28px!important}
+.st-key-source [data-testid=stWidgetLabel] p{font-size:14px;font-weight:600;color:#2b4a50}
+.panel-title{font-size:19px;letter-spacing:-.4px;font-weight:650}
+.st-key-source [data-testid=stSegmentedControl] button{flex:1}
+.st-key-source [data-testid=stCaptionContainer] p{font-size:13px;line-height:1.55}
+.st-key-top button p{font-weight:600;color:#24665b}
+.stApp button{border-radius:10px}
+.stApp button p{font-size:14px}
+.line{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.doc-title{font-size:26px;font-weight:700;letter-spacing:-.6px;overflow-wrap:anywhere}
+.meta{font-size:14px;margin-top:4px}
+.badge{border-radius:20px;font-weight:600;background:#f1f5f8;color:#426277;padding:6px 12px;font-size:13px}
+.VERIFIED{background:#e0f6eb;color:#086447}
+.VERIFIED:before{content:"✓";font-weight:800;padding-right:6px}
+.REJECTED{color:#994321;background:#fff0dc}
+.stTabs [data-baseweb=tab-list]{gap:24px}
+.stTabs [data-baseweb=tab] p{font-weight:600;font-size:15px}
+.stTabs [data-baseweb=tab-panel]{padding-top:18px}
+.check{font-size:15px;padding:11px 0;border-bottom:1px solid #e4eeeb;overflow-wrap:anywhere}
+.check b{margin-right:6px}
+.check div{margin-top:5px;line-height:1.55}
+.check small{color:#526b76}
+.empty{padding:90px 15px;text-align:center;color:#53706d;line-height:1.65}
+.empty b{font-size:22px;color:#193543}
+.empty p{margin-top:8px}
+@media(max-width:1000px){
+.stMainBlockContainer{padding:16px}
+.st-key-source,.st-key-report{padding:16px!important}
+.stTabs [data-baseweb=tab-list]{gap:16px}
+}
+@media(max-width:640px){
+.hero{padding:2px 0}
+.hero p{font-size:14px}
+.st-key-top [data-testid=stHorizontalBlock]{flex-wrap:nowrap;gap:2px}
+.st-key-top button p{font-size:12px}
+.brand{font-size:18px}
+.st-key-top [data-testid=stColumn]{min-width:0!important;width:auto!important;flex:1}
+.stTabs [data-baseweb=tab] p{font-size:13px}
+.stTabs [data-baseweb=tab-list]{gap:12px}
+.stMainBlockContainer{padding:12px}
+}

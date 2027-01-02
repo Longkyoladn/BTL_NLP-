@@ -1,5 +1,7 @@
 # BTL_NLP- — Tóm tắt Báo cáo Tài chính Tiếng Việt V2
 
+**[Mở bản demo Streamlit FinBrief](HUONG_DAN_WEB.md)** để xem 30 kết quả M3, đối chiếu số liệu, tải lên báo cáo PDF/JSON và xuất bản tóm tắt. Trên Windows đã cài thư viện, chạy `Mo_FinBrief.cmd`.
+
 Hệ thống tóm tắt báo cáo tài chính doanh nghiệp phi tài chính tiếng Việt thuộc rổ VN100/HOSE theo kiến trúc **2 giai đoạn gọn nhẹ**, kết hợp tầng kiểm thử chẩn đoán trung gian và cổng kiểm chứng tính trung thực số liệu bằng số học chính xác `Decimal`:
 
 ```text

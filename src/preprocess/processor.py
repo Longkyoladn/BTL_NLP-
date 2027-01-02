@@ -77,6 +77,14 @@ def process_document(row: dict[str, Any], root: Path, config: dict[str, Any]) ->
             raise ValueError("Unsupported input format")
     except Exception as error:
         raise UnreadableError(f"UNREADABLE:{type(error).__name__}:{error}") from error
+    return process_pages(raw_pages, row, root, config)
+
+
+def process_pages(
+    raw_pages: list[dict[str, Any]], row: dict[str, Any], root: Path, config: dict[str, Any]
+) -> dict[str, Any]:
+    """Normalize decoded pages, including in-memory PDF uploads, with TV1's rules."""
+    v2 = bool(config.get("corpus_v2"))
     pages: list[dict[str, Any]] = []
     sentences: list[dict[str, Any]] = []
     tables: list[dict[str, Any]] = []

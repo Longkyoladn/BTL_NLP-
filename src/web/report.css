@@ -1,0 +1,24 @@
+.print{font-family:"Segoe UI",Arial,sans-serif; color:#193543; margin:0 auto;max-width:840px;padding:32px}
+.print strong{color:#087762;font-size:22px}
+.print h1{font-size:28px;margin:28px 0 10px}
+.print main>p{font-size:14px;color:#516774;margin-bottom:24px}
+.metrics{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;border:1px solid #d6ece5;background:#f1faf6;padding:19px 0;border-radius:14px}
+.metrics>div{padding:0 clamp(12px,1.32vw,22px);color:#48665e;font-size:13px;line-height:1.52}
+.metrics>div+div{border-left:1px solid #d1e4dc}
+.metrics b{font-size:clamp(20px,1.68vw,26px);font-weight:650;color:#113f39;letter-spacing:-.65px;line-height:1.8}
+.trend{font-size:12px;color:#57746c}
+.delta{font-weight:650;margin-right:3px}
+.up{color:#087655}
+.down{color:#af482f}
+.story{margin:5px 0 24px;break-inside:avoid}
+.story h3{font-size:18px;display:flex;align-items:center;gap:11px;color:#193543;letter-spacing:-.25px;padding:0;margin:0 0 9px;font-weight:650}
+.story h3 span{color:#09735f;border-radius:7px;background:#e3f5ee;padding:5px 7px;font-size:13px;font-weight:700}
+.story p{font-size:16px;line-height:1.78;color:#344d57;margin:0;overflow-wrap:anywhere}
+@media(max-width:640px){
+.metrics{display:flex;flex-direction:column;padding:4px 14px}
+.metrics>div{padding:9px 0}
+.metrics b{font-size:19px}
+.metrics>div+div{border-left:0;border-top:1px solid #d1e4dc}
+.story p{font-size:15px}
+}
+@media print{.print{padding:0}.story p{font-size:11pt;line-height:1.5}.metrics{break-inside:avoid}}

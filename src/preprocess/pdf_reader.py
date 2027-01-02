@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from .ocr import OCRUnavailable, ocr_page
 from .table_extractor import extract_tables
 from .text_normalizer import normalize_text, quality_warnings
 
 
-def read_pdf(path: Path, config: dict[str, Any]) -> list[dict[str, Any]]:
+def read_pdf(path: Path | BinaryIO, config: dict[str, Any]) -> list[dict[str, Any]]:
     import pdfplumber
 
     pages = []

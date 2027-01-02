@@ -13,6 +13,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+web = [
+    "streamlit>=1.57,<2",
+    "pdfplumber>=0.11,<0.12",
+]
 tv1 = [
     "pdfplumber>=0.11,<0.12",
 ]
